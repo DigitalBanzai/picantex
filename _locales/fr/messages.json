@@ -853,5 +853,170 @@
   },
   "resumedPartsOne": {
     "message": "Reprise : une partie de plus ajoutée au document."
+  },
+  "canvasLost": {
+    "message": "Chrome a libéré de la mémoire graphique : je redessine l'image…"
+  },
+  "canvasRestored": {
+    "message": "Image redessinée, avec toutes ses annotations. Si cela arrive souvent, fermez les onglets de l'éditeur dont vous n'avez pas besoin."
+  },
+  "canvasRestoreFailed": {
+    "message": "Impossible de redessiner l'image : fermez les autres onglets de l'éditeur et rechargez celui-ci (les annotations non enregistrées seraient perdues)."
+  },
+  "noteAccessLost": {
+    "message": "La page s'est rechargée ou a changé d'adresse pendant la capture : voici ce qui a été capturé jusque-là."
+  },
+  "noteAccessLostResume": {
+    "message": "La page s'est rechargée ou a changé d'adresse pendant la capture : les parties capturées jusque-là sont dans le document. Pour continuer là où elle s'est arrêtée, revenez sur la page et cliquez sur l'icône de Picantex : vous y trouverez « Continuer à partir d'ici »."
+  },
+  "errorAccessLost": {
+    "message": "La page s'est rechargée ou a changé d'adresse juste après le clic, et Chrome n'a pas laissé Picantex continuer. Revenez sur la page et cliquez à nouveau sur l'icône de Picantex."
+  },
+  "errorAccessLostResume": {
+    "message": "Pour reprendre, Chrome demande un nouveau clic sur l'icône de Picantex, car la page s'est rechargée. Revenez sur la page et cliquez sur l'icône : vous y trouverez « Continuer à partir d'ici »."
+  },
+  "popupResumeNote": {
+    "message": "Reprend la page entière là où elle s'était arrêtée"
+  },
+  "errorResumeShorter": {
+    "message": "une fois rechargée, la page est plus courte que l'endroit où la capture s'est arrêtée : le contenu chargé avec « Afficher plus » ou en faisant défiler a peut-être disparu. Rechargez-le jusqu'à cet endroit et appuyez de nouveau sur « Continuer à partir d'ici » depuis l'icône de Picantex, ou lancez une nouvelle capture. Les parties déjà faites restent dans le document."
+  },
+  "resumeSkip": {
+    "message": "Ne pas continuer"
+  },
+  "resumeSkipTitle": {
+    "message": "Les parties déjà capturées restent dans le document"
+  },
+  "popupTabs": {
+    "message": "Capturer les $1 onglets sélectionnés"
+  },
+  "popupTabsNote": {
+    "message": "La page entière de chacun, puis vous choisissez où les enregistrer"
+  },
+  "batchTitle": {
+    "message": "Capture de plusieurs onglets"
+  },
+  "batchAskLead": {
+    "message": "Pour capturer plusieurs onglets ensemble, Picantex doit pouvoir accéder aux pages sélectionnées sans un clic sur l'icône pour chacune."
+  },
+  "batchAskWhy": {
+    "message": "Chrome vous le demande une seule fois. L'autorisation sert uniquement à cette fonction : les autres captures fonctionnent comme avant, avec le clic sur l'icône."
+  },
+  "batchAskPrivacy": {
+    "message": "Picantex n'envoie rien sur le réseau : les pages sont photographiées et restent sur votre ordinateur. Vous pouvez retirer l'autorisation quand vous voulez depuis la page des extensions de Chrome."
+  },
+  "batchAskGrant": {
+    "message": "Autoriser et capturer"
+  },
+  "batchAskDenied": {
+    "message": "Sans l'autorisation, Picantex ne peut pas capturer plusieurs onglets ensemble. Vous pouvez toujours les capturer un par un."
+  },
+  "batchCounts": {
+    "message": "$1 onglets capturés sur $2"
+  },
+  "batchSkippedCount": {
+    "message": "ignorés : $1"
+  },
+  "batchVerifyOn": {
+    "message": "Outils de vérification activés : chaque fichier aura le tampon avec l'adresse, la date et l'heure, et à la fin un fichier avec toutes les empreintes."
+  },
+  "batchVerifyOff": {
+    "message": "Outils de vérification désactivés : les fichiers auront seulement un numéro comme nom, sans le site."
+  },
+  "batchToDocument": {
+    "message": "Tout mettre dans le document"
+  },
+  "batchToFiles": {
+    "message": "Tout enregistrer en fichiers"
+  },
+  "batchOpenEditor": {
+    "message": "Ouvrir dans l'éditeur"
+  },
+  "batchPartial": {
+    "message": "Capture arrêtée en cours : voici la partie faite jusque-là."
+  },
+  "batchLong": {
+    "message": "Page longue : elle est déjà dans le document, en $1 parties."
+  },
+  "batchSkipBlocked": {
+    "message": "Cette page ne se laisse pas capturer en entier."
+  },
+  "batchSkipNotAllowed": {
+    "message": "Page de Chrome ou du store : elle ne peut pas être capturée."
+  },
+  "batchSkipFailed": {
+    "message": "La capture a échoué."
+  },
+  "batchSkipStopped": {
+    "message": "Ignoré : vous avez arrêté la capture."
+  },
+  "batchWorking": {
+    "message": "Préparation de $1 sur $2…"
+  },
+  "batchAddedToDocument": {
+    "message": "$1 pages ajoutées à la fin du document : vous le trouverez dans l'éditeur."
+  },
+  "batchSavedFiles": {
+    "message": "$1 fichiers enregistrés dans le dossier des téléchargements, dans $2."
+  },
+  "batchSavedFolder": {
+    "message": "$1 fichiers enregistrés dans le dossier « $2 »."
+  },
+  "batchSaveCancelled": {
+    "message": "Enregistrement interrompu : $1 fichiers sur $2 enregistrés."
+  },
+  "batchSaveCancelledStamp": {
+    "message": "Enregistrement interrompu : $1 fichiers sur $2 enregistrés, sans le fichier des empreintes."
+  },
+  "batchEveryFile": {
+    "message": "Si Chrome demande où enregistrer chaque fichier, c'est à cause d'un paramètre de téléchargement de Chrome : désactivez-le et les fichiers s'enregistrent tous en une fois."
+  },
+  "batchDownloadSettings": {
+    "message": "Ouvrir les paramètres de téléchargement"
+  },
+  "batchExpired": {
+    "message": "Ce récapitulatif n'est plus disponible : il dure tant que Chrome reste ouvert."
+  },
+  "docHadPages": {
+    "message": "Le document avait déjà $1 pages : les nouvelles sont à la fin. Vous pouvez toutes les gérer dans la barre latérale ou ne garder que les nouvelles pages."
+  },
+  "docHadPagesOne": {
+    "message": "Le document avait déjà une page : les nouvelles sont à la fin. Vous pouvez toutes les gérer dans la barre latérale ou ne garder que les nouvelles pages."
+  },
+  "docHadPagesEditor": {
+    "message": "Le document avait déjà $1 pages : les nouvelles sont à la fin. Vous pouvez toutes les gérer dans la barre latérale de l'éditeur ou ne garder que les nouvelles pages."
+  },
+  "docHadPagesOneEditor": {
+    "message": "Le document avait déjà une page : les nouvelles sont à la fin. Vous pouvez toutes les gérer dans la barre latérale de l'éditeur ou ne garder que les nouvelles pages."
+  },
+  "keepOnlyNew": {
+    "message": "Ne garder que celles-ci"
+  },
+  "keepOnlyAsk": {
+    "message": "Retirer du document les $1 pages qui s'y trouvaient avant ? Elles ne pourront pas être récupérées."
+  },
+  "keepOnlyAskOne": {
+    "message": "Retirer du document la page qui s'y trouvait avant ? Elle ne pourra pas être récupérée."
+  },
+  "keepOnlyYes": {
+    "message": "Oui, retirer"
+  },
+  "keptOnlyNew": {
+    "message": "C'est fait : le document ne contient plus que les nouvelles pages."
+  },
+  "newsTitle": {
+    "message": "Nouveautés de la $1 :"
+  },
+  "newsText": {
+    "message": "vous pouvez capturer plusieurs onglets à la fois. Sélectionnez-les avec Ctrl+clic sur les onglets, puis ouvrez ce menu."
+  },
+  "newsAll": {
+    "message": "Toutes les nouveautés"
+  },
+  "newsClose": {
+    "message": "Fermer"
+  },
+  "batchAddedHere": {
+    "message": "$1 pages ajoutées à la fin du document."
   }
 }

@@ -20,6 +20,24 @@ for (const button of document.querySelectorAll('button[data-mode]')) {
   });
 }
 
+// Più schede selezionate nella finestra: le si cattura tutte, una dopo l'altra (vedi captureTabs in background.js).
+// Il permesso di accedere ai siti si chiede la prima volta, da una pagina che spiega a cosa serve (batch.html)
+const selectedTabs = (await chrome.tabs.query({ currentWindow: true, highlighted: true })).sort((a, b) => a.index - b.index);
+const tabsButton = document.querySelector('#tabs-capture');
+if (selectedTabs.length > 1) {
+  tabsButton.querySelector('b').textContent = t('popupTabs', String(selectedTabs.length));
+  tabsButton.hidden = false;
+}
+tabsButton.addEventListener('click', async () => {
+  const ids = selectedTabs.map((tab) => tab.id);
+  if (await chrome.permissions.contains({ origins: ['<all_urls>'] })) {
+    await chrome.runtime.sendMessage({ type: 'capture-tabs', tabIds: ids });
+  } else {
+    await chrome.tabs.create({ url: `batch.html?ask=${ids.join(',')}` });
+  }
+  window.close();
+});
+
 // Apre Picantex senza catturare: dall'editor si aprono immagini, PDF, il documento e i dossier
 document.querySelector('[data-open]').addEventListener('click', async () => {
   await chrome.tabs.create({ url: 'editor.html' });
@@ -148,6 +166,26 @@ if (running) {
   document.querySelector('#stop').hidden = false;
   document.querySelector('#stop-note').textContent = t(running === 'full' ? 'popupStopFull' : 'popupStopDelayed');
 }
+// Una pagina intera rimasta a metà perché la pagina si è ricaricata durante la cattura: Chrome aveva tolto
+// l'accesso a Picantex, e lo ridà con questo clic sull'icona. Si riprende dal punto in cui si era fermata.
+const resumeKey = `resume:${current.id}`;
+const pending = (await chrome.storage.session.get(resumeKey).catch(() => ({})))[resumeKey];
+if (pending && pending.url === current.url && !running && scriptable) {
+  const resume = document.querySelector('#resume');
+  resume.hidden = false;
+  resume.addEventListener('click', async () => {
+    await chrome.runtime.sendMessage({ type: 'resume-capture', tabId: current.id, url: pending.url, from: pending.from, reach: pending.reach }).catch(() => {});
+    window.close();
+  });
+  // «Non continuare»: chi si accontenta di ciò che ha. Si toglie solo la proposta; le parti restano nel documento
+  const skip = document.querySelector('#resume-skip');
+  skip.hidden = false;
+  skip.addEventListener('click', async () => {
+    await chrome.storage.session.remove(resumeKey).catch(() => {});
+    resume.hidden = true;
+    skip.hidden = true;
+  });
+}
 document.querySelector('#stop').addEventListener('click', async () => {
   await chrome.runtime.sendMessage({ type: 'stop-capture', tabId: current.id });
   window.close();
@@ -156,6 +194,27 @@ const kind = await tabFileType(current);
 for (const button of document.querySelectorAll('[data-tab-file]')) button.hidden = button.dataset.tabFile !== kind;
 
 document.querySelector('#version').textContent = `Picantex ${chrome.runtime.getManifest().version}`;
+
+// Novità: dopo un aggiornamento (vedi onInstalled in background.js) il riquadro resta finché non lo chiudi.
+// «Tutte le novità» apre la pagina del sito nella lingua di Picantex.
+const { news } = await chrome.storage.local.get('news');
+const version = chrome.runtime.getManifest().version;
+if (news === version && t('newsText') !== 'newsText') {
+  document.querySelector('#news-title').textContent = t('newsTitle', version);
+  document.querySelector('#news').hidden = false;
+}
+const closeNews = () => chrome.storage.local.remove('news');
+document.querySelector('#news-close').addEventListener('click', async () => {
+  await closeNews();
+  document.querySelector('#news').hidden = true;
+});
+document.querySelector('#news-all').addEventListener('click', async () => {
+  const code = (document.documentElement.lang || 'en').slice(0, 2);
+  const folder = ['it', 'es', 'de', 'fr'].includes(code) ? `${code}/` : '';
+  await closeNews();
+  await chrome.tabs.create({ url: `https://picantex.app/${folder}news.html` });
+  window.close();
+});
 setupHints();
 document.querySelector('#help-link').addEventListener('click', async () => {
   await openHelp();

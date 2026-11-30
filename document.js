@@ -3,7 +3,7 @@
 import { download, encode, timeStamp } from './export.js';
 import { t } from './i18n.js';
 import { POINTS_PER_CSS_PIXEL, imagesToPdf, paginate } from './pdf.js';
-import { clearPages, deletePage, loadPages, orderPages, savePage } from './store.js';
+import { clearPages, deletePage, keepOnlyPages, loadPages, orderPages, removePages, savePage } from './store.js';
 import { documentPdfInfo, drawStamp, sha256, stampLayout, stampWords, verifyEnabled } from './verify.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -129,6 +129,19 @@ function pageItem(page, index) {
 async function changed() {
   channel.postMessage('changed');
   await refresh();
+}
+
+// «Tieni solo queste» dopo una cattura di più schede: si tolgono le pagine che il documento aveva prima
+export async function removeOldPages(ids) {
+  await removePages(ids);
+  await changed();
+}
+
+// «Tieni solo queste»: restano nel documento solo le pagine indicate (quelle appena catturate)
+export async function keepOnlyNew(ids) {
+  const removed = await keepOnlyPages(ids);
+  await changed();
+  return removed;
 }
 
 // Trascinando una miniatura la si sposta tra le altre; al rilascio l'ordine viene salvato

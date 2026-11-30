@@ -853,5 +853,170 @@
   },
   "resumedPartsOne": {
     "message": "Reanudada: una parte más añadida al documento."
+  },
+  "canvasLost": {
+    "message": "Chrome ha liberado la memoria gráfica: estoy redibujando la imagen…"
+  },
+  "canvasRestored": {
+    "message": "Imagen redibujada, con todas sus marcas. Si pasa a menudo, cierra las pestañas del editor que no necesites."
+  },
+  "canvasRestoreFailed": {
+    "message": "No puedo redibujar la imagen: cierra las demás pestañas del editor y recarga esta (las marcas sin guardar se perderían)."
+  },
+  "noteAccessLost": {
+    "message": "La página se recargó o cambió de dirección durante la captura: aquí está lo capturado hasta ese momento."
+  },
+  "noteAccessLostResume": {
+    "message": "La página se recargó o cambió de dirección durante la captura: las partes capturadas hasta ese momento están en el documento. Para continuar desde donde se detuvo, vuelve a la página y haz clic en el icono de Picantex: encontrarás \"Continuar desde aquí\"."
+  },
+  "errorAccessLost": {
+    "message": "La página se recargó o cambió de dirección justo después del clic, y Chrome no dejó continuar a Picantex. Vuelve a la página y haz clic de nuevo en el icono de Picantex."
+  },
+  "errorAccessLostResume": {
+    "message": "Para reanudar, Chrome pide un nuevo clic en el icono de Picantex, porque la página se recargó. Vuelve a la página y haz clic en el icono: encontrarás \"Continuar desde aquí\"."
+  },
+  "popupResumeNote": {
+    "message": "Reanuda la página completa desde donde se detuvo"
+  },
+  "errorResumeShorter": {
+    "message": "al recargarse, la página es más corta que el punto donde se detuvo la captura: quizá el contenido cargado con «Mostrar más» o al desplazarse ha desaparecido. Vuelve a cargarlo hasta ese punto y pulsa otra vez «Continuar desde aquí» desde el icono de Picantex, o inicia una captura nueva. Las partes ya hechas siguen en el documento."
+  },
+  "resumeSkip": {
+    "message": "No continuar"
+  },
+  "resumeSkipTitle": {
+    "message": "Las partes ya capturadas siguen en el documento"
+  },
+  "popupTabs": {
+    "message": "Capturar las $1 pestañas seleccionadas"
+  },
+  "popupTabsNote": {
+    "message": "La página completa de cada una, luego eliges dónde guardarlas"
+  },
+  "batchTitle": {
+    "message": "Captura de varias pestañas"
+  },
+  "batchAskLead": {
+    "message": "Para capturar varias pestañas a la vez, Picantex necesita entrar en las páginas seleccionadas sin un clic en el icono en cada una."
+  },
+  "batchAskWhy": {
+    "message": "Chrome te lo pide una sola vez. El permiso solo sirve para esta función: las demás capturas siguen funcionando como antes, con el clic en el icono."
+  },
+  "batchAskPrivacy": {
+    "message": "Picantex no envía nada por la red: las páginas se fotografían y se quedan en tu ordenador. Puedes quitar el permiso cuando quieras desde la página de extensiones de Chrome."
+  },
+  "batchAskGrant": {
+    "message": "Permitir y capturar"
+  },
+  "batchAskDenied": {
+    "message": "Sin el permiso Picantex no puede capturar varias pestañas a la vez. Siempre puedes capturarlas una a una."
+  },
+  "batchCounts": {
+    "message": "$1 de $2 pestañas capturadas"
+  },
+  "batchSkippedCount": {
+    "message": "omitidas: $1"
+  },
+  "batchVerifyOn": {
+    "message": "Herramientas de verificación activadas: cada archivo llevará el sello con dirección, fecha y hora, y al final habrá un archivo con todas las huellas."
+  },
+  "batchVerifyOff": {
+    "message": "Herramientas de verificación desactivadas: los archivos se llamarán solo con un número, sin el sitio."
+  },
+  "batchToDocument": {
+    "message": "Ponerlo todo en el documento"
+  },
+  "batchToFiles": {
+    "message": "Guardarlo todo como archivos"
+  },
+  "batchOpenEditor": {
+    "message": "Abrir en el editor"
+  },
+  "batchPartial": {
+    "message": "Captura detenida a mitad: aquí está la parte hecha hasta ese momento."
+  },
+  "batchLong": {
+    "message": "Página larga: ya está en el documento, en $1 partes."
+  },
+  "batchSkipBlocked": {
+    "message": "Esta página no se deja capturar completa."
+  },
+  "batchSkipNotAllowed": {
+    "message": "Página de Chrome o de la tienda: no se puede capturar."
+  },
+  "batchSkipFailed": {
+    "message": "La captura no ha funcionado."
+  },
+  "batchSkipStopped": {
+    "message": "Omitida: has detenido la captura."
+  },
+  "batchWorking": {
+    "message": "Preparando $1 de $2…"
+  },
+  "batchAddedToDocument": {
+    "message": "$1 páginas añadidas al final del documento: lo encontrarás en el editor."
+  },
+  "batchSavedFiles": {
+    "message": "$1 archivos guardados en la carpeta de descargas, en $2."
+  },
+  "batchSavedFolder": {
+    "message": "$1 archivos guardados en la carpeta «$2»."
+  },
+  "batchSaveCancelled": {
+    "message": "Guardado interrumpido: $1 de $2 archivos guardados."
+  },
+  "batchSaveCancelledStamp": {
+    "message": "Guardado interrumpido: $1 de $2 archivos guardados, sin el archivo de huellas."
+  },
+  "batchEveryFile": {
+    "message": "Si Chrome te pregunta dónde guardar cada archivo, se debe a un ajuste de descargas de Chrome: si lo desactivas, los archivos se guardan todos a la vez."
+  },
+  "batchDownloadSettings": {
+    "message": "Abrir los ajustes de descargas"
+  },
+  "batchExpired": {
+    "message": "Este resumen ya no está disponible: dura mientras Chrome siga abierto."
+  },
+  "docHadPages": {
+    "message": "El documento ya tenía $1 páginas: las nuevas están al final. Puedes gestionarlas todas en la barra lateral o quedarte solo con las páginas nuevas."
+  },
+  "docHadPagesOne": {
+    "message": "El documento ya tenía una página: las nuevas están al final. Puedes gestionarlas todas en la barra lateral o quedarte solo con las páginas nuevas."
+  },
+  "docHadPagesEditor": {
+    "message": "El documento ya tenía $1 páginas: las nuevas están al final. Puedes gestionarlas todas en la barra lateral del editor o quedarte solo con las páginas nuevas."
+  },
+  "docHadPagesOneEditor": {
+    "message": "El documento ya tenía una página: las nuevas están al final. Puedes gestionarlas todas en la barra lateral del editor o quedarte solo con las páginas nuevas."
+  },
+  "keepOnlyNew": {
+    "message": "Quedarme solo con estas"
+  },
+  "keepOnlyAsk": {
+    "message": "¿Quito del documento las $1 páginas que había antes? No se pueden recuperar."
+  },
+  "keepOnlyAskOne": {
+    "message": "¿Quito del documento la página que había antes? No se puede recuperar."
+  },
+  "keepOnlyYes": {
+    "message": "Sí, quitar"
+  },
+  "keptOnlyNew": {
+    "message": "Hecho: en el documento solo quedan las páginas nuevas."
+  },
+  "newsTitle": {
+    "message": "Novedades de la $1:"
+  },
+  "newsText": {
+    "message": "puedes capturar varias pestañas a la vez. Selecciónalas con Ctrl+clic en las pestañas y luego abre este menú."
+  },
+  "newsAll": {
+    "message": "Todas las novedades"
+  },
+  "newsClose": {
+    "message": "Cerrar"
+  },
+  "batchAddedHere": {
+    "message": "Se han añadido $1 páginas al final del documento."
   }
 }

@@ -853,5 +853,170 @@
   },
   "resumedPartsOne": {
     "message": "Resumed: one more part added to the document."
+  },
+  "canvasLost": {
+    "message": "Chrome freed up graphics memory: redrawing the image…"
+  },
+  "canvasRestored": {
+    "message": "Image redrawn, with all its marks. If this happens often, close the editor tabs you don't need."
+  },
+  "canvasRestoreFailed": {
+    "message": "I can't redraw the image: close the other editor tabs and reload this one (unsaved marks would be lost)."
+  },
+  "noteAccessLost": {
+    "message": "The page reloaded or changed address during the capture: here is what was captured until then."
+  },
+  "noteAccessLostResume": {
+    "message": "The page reloaded or changed address during the capture: the parts captured until then are in the document. To continue from where it stopped, go back to the page and click the Picantex icon: you will find \"Continue from here\"."
+  },
+  "errorAccessLost": {
+    "message": "The page reloaded or changed address right after the click, and Chrome did not let Picantex continue. Go back to the page and click the Picantex icon again."
+  },
+  "errorAccessLostResume": {
+    "message": "To resume, Chrome needs a new click on the Picantex icon, because the page reloaded. Go back to the page and click the icon: you will find \"Continue from here\"."
+  },
+  "popupResumeNote": {
+    "message": "Resumes the full page from where it stopped"
+  },
+  "errorResumeShorter": {
+    "message": "after reloading, the page is shorter than the point where the capture stopped: content loaded with \"Show more\" or by scrolling may have disappeared. Load it again up to that point and press \"Continue from here\" from the Picantex icon again, or start a new capture. The parts already made stay in the document."
+  },
+  "resumeSkip": {
+    "message": "Don't continue"
+  },
+  "resumeSkipTitle": {
+    "message": "The parts already captured stay in the document"
+  },
+  "popupTabs": {
+    "message": "Capture the $1 selected tabs"
+  },
+  "popupTabsNote": {
+    "message": "Full page of each, then choose where to save them"
+  },
+  "batchTitle": {
+    "message": "Capture several tabs"
+  },
+  "batchAskLead": {
+    "message": "To capture several tabs together, Picantex needs to reach the selected pages without a click on the icon for each one."
+  },
+  "batchAskWhy": {
+    "message": "Chrome asks you only once. The permission is used only by this feature: every other capture keeps working as before, with a click on the icon."
+  },
+  "batchAskPrivacy": {
+    "message": "Picantex sends nothing over the network: the pages are photographed and stay on your computer. You can remove the permission at any time from Chrome's extensions page."
+  },
+  "batchAskGrant": {
+    "message": "Allow and capture"
+  },
+  "batchAskDenied": {
+    "message": "Without the permission Picantex cannot capture several tabs together. You can still capture them one at a time."
+  },
+  "batchCounts": {
+    "message": "$1 of $2 tabs captured"
+  },
+  "batchSkippedCount": {
+    "message": "skipped: $1"
+  },
+  "batchVerifyOn": {
+    "message": "Verification tools on: every file gets the stamp with address, date and time, and at the end a file with all the fingerprints."
+  },
+  "batchVerifyOff": {
+    "message": "Verification tools off: the files are named with a number only, without the site."
+  },
+  "batchToDocument": {
+    "message": "Put everything in the document"
+  },
+  "batchToFiles": {
+    "message": "Save everything as files"
+  },
+  "batchOpenEditor": {
+    "message": "Open in the editor"
+  },
+  "batchPartial": {
+    "message": "Capture stopped halfway: the part made so far is here."
+  },
+  "batchLong": {
+    "message": "Long page: it is already in the document, in $1 parts."
+  },
+  "batchSkipBlocked": {
+    "message": "This page cannot be captured as a full page."
+  },
+  "batchSkipNotAllowed": {
+    "message": "Chrome or store page: it cannot be captured."
+  },
+  "batchSkipFailed": {
+    "message": "Capture failed."
+  },
+  "batchSkipStopped": {
+    "message": "Skipped: you stopped the capture."
+  },
+  "batchWorking": {
+    "message": "Preparing $1 of $2…"
+  },
+  "batchAddedToDocument": {
+    "message": "$1 pages added at the end of the document: you will find it in the editor."
+  },
+  "batchSavedFiles": {
+    "message": "$1 files saved in the downloads folder, in $2."
+  },
+  "batchSavedFolder": {
+    "message": "$1 files saved in the folder “$2”."
+  },
+  "batchSaveCancelled": {
+    "message": "Saving stopped: $1 of $2 files saved."
+  },
+  "batchSaveCancelledStamp": {
+    "message": "Saving stopped: $1 of $2 files saved, without the fingerprints file."
+  },
+  "batchEveryFile": {
+    "message": "If Chrome asks where to save each file, that comes from a Chrome download setting: turn it off and the files are saved all at once."
+  },
+  "batchDownloadSettings": {
+    "message": "Open download settings"
+  },
+  "batchExpired": {
+    "message": "This summary is no longer available: it lasts while Chrome stays open."
+  },
+  "docHadPages": {
+    "message": "The document already had $1 pages: the new ones are at the end. You can manage them all in the side bar or keep only the new pages."
+  },
+  "docHadPagesOne": {
+    "message": "The document already had one page: the new ones are at the end. You can manage them all in the side bar or keep only the new pages."
+  },
+  "docHadPagesEditor": {
+    "message": "The document already had $1 pages: the new ones are at the end. You can manage them all in the editor's side bar or keep only the new pages."
+  },
+  "docHadPagesOneEditor": {
+    "message": "The document already had one page: the new ones are at the end. You can manage them all in the editor's side bar or keep only the new pages."
+  },
+  "keepOnlyNew": {
+    "message": "Keep only these"
+  },
+  "keepOnlyAsk": {
+    "message": "Remove from the document the $1 pages that were there before? They can't be recovered."
+  },
+  "keepOnlyAskOne": {
+    "message": "Remove from the document the page that was there before? It can't be recovered."
+  },
+  "keepOnlyYes": {
+    "message": "Yes, remove"
+  },
+  "keptOnlyNew": {
+    "message": "Done: only the new pages are left in the document."
+  },
+  "newsTitle": {
+    "message": "New in $1:"
+  },
+  "newsText": {
+    "message": "you can capture several tabs at once. Select them with Ctrl+click on the tabs, then open this menu."
+  },
+  "newsAll": {
+    "message": "All the news"
+  },
+  "newsClose": {
+    "message": "Close"
+  },
+  "batchAddedHere": {
+    "message": "$1 pages added at the end of the document."
   }
 }

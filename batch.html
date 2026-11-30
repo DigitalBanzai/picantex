@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title data-i18n="batchTitle">Picantex</title>
+  <link rel="stylesheet" href="batch.css">
+</head>
+<body>
+  <!-- Cattura di più schede (vedi captureTabs in background.js e batch.js): qui si chiede il permesso la prima
+       volta, e alla fine si vedono le catture e si sceglie dove metterle. I testi arrivano da _locales. -->
+  <header id="bar">
+    <img src="icons/icon32.png" alt="" width="24" height="24">
+    <h1 data-i18n="batchTitle"></h1>
+  </header>
+
+  <main>
+    <!-- Prima volta: il permesso facoltativo di accedere ai siti -->
+    <section id="ask" hidden>
+      <p class="lead" data-i18n="batchAskLead"></p>
+      <p data-i18n="batchAskWhy"></p>
+      <p class="note" data-i18n="batchAskPrivacy"></p>
+      <div class="actions">
+        <button class="btn accent" data-action="grant" data-i18n="batchAskGrant"></button>
+      </div>
+      <p class="error" id="denied" data-i18n="batchAskDenied" hidden></p>
+    </section>
+
+    <!-- Alla fine: le catture e i due modi di salvarle -->
+    <section id="summary" hidden>
+      <p class="lead" id="counts"></p>
+      <div class="actions">
+        <button class="btn accent" data-action="document" data-i18n="batchToDocument"></button>
+        <span class="files">
+          <button class="btn accent" data-action="files" data-i18n="batchToFiles"></button>
+          <select id="format">
+            <option value="png">PNG</option>
+            <option value="jpeg">JPEG</option>
+            <option value="pdf">PDF</option>
+          </select>
+        </span>
+      </div>
+      <p class="note" id="verify-note"></p>
+      <!-- Solo dove si salva nei download (manca la finestra della cartella): con «Chiedi dove salvare ciascun
+           file» acceso, Chrome apre la sua finestra per ogni file -->
+      <p class="note" id="every-file" hidden><span data-i18n="batchEveryFile"></span> <button class="link" data-action="download-settings" data-i18n="batchDownloadSettings"></button></p>
+      <p class="status" id="status" hidden></p>
+      <!-- Il documento aveva già delle pagine: le nuove sono in fondo, e si può tenere solo quelle (con conferma) -->
+      <div class="keep" id="keep" hidden>
+        <p class="note" id="keep-text"></p>
+        <div class="row" id="keep-offer"><button class="btn" data-action="keep-only" data-i18n="keepOnlyNew"></button></div>
+        <div class="row" id="keep-confirm" hidden>
+          <span id="keep-ask"></span>
+          <button class="btn accent" data-action="keep-yes" data-i18n="keepOnlyYes"></button>
+          <button class="btn" data-action="keep-no" data-i18n="docClearNo"></button>
+        </div>
+      </div>
+      <ol id="items"></ol>
+    </section>
+
+    <p class="note" id="expired" data-i18n="batchExpired" hidden></p>
+  </main>
+
+  <script type="module" src="batch.js"></script>
+</body>
+</html>

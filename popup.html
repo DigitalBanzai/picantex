@@ -39,6 +39,10 @@
     .pdf { margin-bottom: 6px; border: 1px solid #5ec26a; }
     .pdf span { display: flex; flex-direction: column; gap: 1px; }
     .pdf small { color: #a9adb4; font-size: 12px; }
+    /* «Non continuare», piccolo e discreto sotto «Continua da qui» */
+    #resume-skip {
+      width: auto; margin: -4px 0 6px auto; padding: 3px 8px; color: #a9adb4; font-size: 12px;
+    }
     /* Numero di pagine già nel documento */
     #pages {
       margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 10px;
@@ -55,6 +59,12 @@
     #stop svg { stroke: #ff8a80; }
     footer { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 0 2px; color: #a9adb4; font-size: 12px; }
     footer button { width: auto; padding: 5px 8px; color: #a9adb4; font-size: 12px; }
+    /* Novità dopo un aggiornamento: un riquadro discreto in cima, che si chiude con un clic (vedi popup.js) */
+    #news { margin-bottom: 6px; padding: 8px 10px 6px; border: 1px solid #4a4e55; border-radius: 8px; color: #e8eaed; font-size: 12px; }
+    #news p { margin: 0 0 4px; line-height: 1.4; }
+    #news b { color: #5ec26a; }
+    #news .row { display: flex; justify-content: flex-end; gap: 4px; }
+    #news .row button { width: auto; padding: 3px 8px; color: #a9adb4; font-size: 12px; }
     /* I «?» e la loro nuvoletta (vedi hint.js) */
     .hint {
       display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; padding: 0; margin: 0 4px;
@@ -102,6 +112,14 @@
   </style>
 </head>
 <body data-page="popup">
+  <!-- Le novità dell'aggiornamento appena installato: compaiono una volta, finché non le chiudi -->
+  <section id="news" hidden>
+    <p><b id="news-title"></b> <span data-i18n="newsText"></span></p>
+    <div class="row">
+      <button id="news-all" data-i18n="newsAll"></button>
+      <button id="news-close" data-i18n="newsClose"></button>
+    </div>
+  </section>
   <!-- notes -->
   <!-- Le note di questo sito, se ce ne sono (vedi popup.js e note.js) -->
   <section id="site-notes" hidden>
@@ -110,6 +128,13 @@
   </section>
   <!-- /notes -->
   <!-- Durante una cattura della pagina intera o un conto alla rovescia: si può solo fermarli (vedi popup.js) -->
+  <!-- Una pagina intera rimasta a metà perché Chrome aveva tolto l'accesso alla pagina (vedi popup.js) -->
+  <button class="pdf" id="resume" hidden>
+    <svg viewBox="0 0 24 24"><path d="M5 5v14"/><path d="M9 5l10 7-10 7z"/></svg>
+    <span><b data-i18n="resumeCapture"></b><small data-i18n="popupResumeNote"></small></span>
+  </button>
+  <!-- Chi si accontenta delle parti già catturate: la proposta di riprendere si toglie, le parti restano -->
+  <button id="resume-skip" data-i18n="resumeSkip" data-i18n-title="resumeSkipTitle" hidden></button>
   <button class="pdf" id="stop" hidden>
     <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
     <span><b data-i18n="popupStop"></b><small id="stop-note"></small></span>
@@ -122,6 +147,11 @@
   <button class="pdf" data-tab-file="image" hidden>
     <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>
     <span><b data-i18n="popupImage"></b><small data-i18n="popupImageNote"></small></span>
+  </button>
+  <!-- Più schede selezionate sulla barra (Ctrl+clic o Maiusc+clic): la pagina intera di ognuna -->
+  <button class="pdf" id="tabs-capture" hidden>
+    <svg viewBox="0 0 24 24"><rect x="3" y="8" width="13" height="12" rx="1.5"/><path d="M6.5 5.5h12a1.5 1.5 0 0 1 1.5 1.5v10M9.5 3h11"/></svg>
+    <span><b></b><small data-i18n="popupTabsNote"></small></span>
   </button>
   <!-- I quattro modi di cattura: agiscono sulla pagina aperta -->
   <div class="modes">

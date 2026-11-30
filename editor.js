@@ -1,5 +1,5 @@
 // Editor: mostra la schermata catturata e gestisce strumenti, ritaglio e salvataggio.
-import { addToDocument, drawDocument, printImages, saveDocumentPdf, setupDocument, toggleDocument } from './document.js';
+import { addToDocument, drawDocument, keepOnlyNew, printImages, removeOldPages, saveDocumentPdf, setupDocument, toggleDocument } from './document.js';
 import { buildFileName, compose, download, encode } from './export.js';
 import { buildBase } from './frames.js';
 import { loadLanguage, localizePage, saveLanguage, t } from './i18n.js';
@@ -99,12 +99,19 @@ async function init() {
     showOpenPanel();
     return openFromTab(params.get('src'), params.get('name') || '', params.get('tab'));
   }
+  // Dal riepilogo della cattura di più schede, dopo «Metti tutto nel documento»: il documento aperto, con l'avviso
+  if (params.has('batch')) {
+    showOpenPanel();
+    toggleDocument(true, false);
+    return batchArrived(params.get('batch'), Number(params.get('added')) || 0);
+  }
   // Senza una cattura da mostrare, l'editor si apre vuoto e aspetta un'immagine
   if (!params.has('id')) return showOpenPanel();
   const capture = await loadCapture(params.get('id'));
   if (!capture) return fail(t('errorNotFound'));
 
   state.base = await buildBase(capture);
+  guardImage(capture);
   state.text = placeWords(capture);
   // Lo strumento del testo serve solo se nell'immagine è finita almeno una parola
   const frame = { x: 0, y: 0, w: state.base.width, h: state.base.height };
@@ -134,13 +141,17 @@ async function init() {
   if (capture.long) {
     // Cattura a tappe: le parti sono già nel documento, si può salvare subito il PDF oppure rivederle prima
     toggleDocument(true, false);
-    const { parts: count, resumed } = capture.long;
+    const { parts: count, resumed, before = 0, ids = [] } = capture.long;
     const parts = resumed && count === 1 ? t('resumedPartsOne') : t(resumed ? 'resumedParts' : 'longCaptureParts', count);
-    const text = parts + (capture.note ? ` ${t(capture.note)}` : '');
+    // Il documento aveva già delle pagine: le nuove sono in fondo, e si può tenere solo quelle
+    const had = before ? ` ${before === 1 ? t('docHadPagesOne') : t('docHadPages', String(before))}` : '';
+    const text = parts + (capture.note ? ` ${t(capture.note)}` : '') + had;
     toast(text, 120000, [
       resume,
       { label: t('longSaveNow'), run: () => { hideToast(); saveDocumentPdf(); } },
-      { label: t('longReview'), run: hideToast },
+      // Rivedendo le parti l'avviso si chiude: se il documento aveva già pagine, lo si ricorda con la proposta
+      { label: t('longReview'), run: () => (before && ids.length ? offerKeepOnly(before, ids) : hideToast()) },
+      before && ids.length && { label: t('keepOnlyNew'), run: () => askKeepOnly(before, ids) },
     ]);
   } else if (resume) toast(t(capture.note), 120000, resume);
   else if (capture.note) toast(t(capture.note), 8000);
@@ -345,6 +356,48 @@ function render(whole) {
   const framed = state.pendingCrop || (!state.editing && state.selected);
   if (framed) drawFrame(framed);
   ctx.restore();
+}
+
+// --- Memoria grafica ---
+// Con immagini molto alte (catture lunghe, più schede dell'editor aperte) Chrome può liberare la memoria
+// grafica: le tele perdono il disegno e la scheda resterebbe grigia. Lo dicono gli eventi contextlost e
+// contextrestored, sia della tela che si vede sia di quella con la schermata originale. Quando tornano,
+// l'immagine si ricostruisce dalla cattura, che resta in memoria, e si ridisegna tutto, segni compresi.
+let imageSource = null;
+let restoreTimer = null;
+
+function guardImage(capture) {
+  imageSource = capture;
+  watchCanvas(state.base);
+}
+
+function watchCanvas(target) {
+  target.addEventListener('contextlost', () => { if (state.base) toast(t('canvasLost'), 10000); });
+  // Le due tele possono tornare una dopo l'altra: si ricostruisce una volta sola
+  target.addEventListener('contextrestored', () => {
+    clearTimeout(restoreTimer);
+    restoreTimer = setTimeout(restoreImage, 100);
+  });
+}
+watchCanvas(canvas);
+
+async function restoreImage() {
+  if (!imageSource || !state.base) return;
+  // La vecchia schermata si libera prima di rifarla: due immagini enormi insieme sono proprio il problema
+  const old = state.base;
+  state.base = null;
+  old.width = 0;
+  old.height = 0;
+  try {
+    const base = await buildBase(imageSource);
+    watchCanvas(base);
+    state.base = base;
+    render(true);
+    toast(t('canvasRestored'), 8000);
+  } catch (error) {
+    console.error(error);
+    toast(t('canvasRestoreFailed'), 20000);
+  }
 }
 
 // Parte del canvas che si vede nell'area di lavoro, in pixel del canvas, allargata di un margine
@@ -1667,6 +1720,41 @@ function toast(text, duration = 3500, action = null) {
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, duration);
+}
+
+function offerKeepOnly(before, ids) {
+  toast(before === 1 ? t('docHadPagesOne') : t('docHadPages', String(before)), 60000,
+    { label: t('keepOnlyNew'), run: () => askKeepOnly(before, ids) });
+}
+
+// Arrivo dal riepilogo della cattura di più schede: le pagine aggiunte e, se il documento ne aveva già, la proposta
+// di tenere solo le nuove (togliendo quelle di prima, che il riepilogo ha annotato)
+async function batchArrived(run, added) {
+  const key = `batch:${run}`;
+  const before = ((await chrome.storage.session.get(key).catch(() => ({})))[key]?.before) || [];
+  const text = t('batchAddedHere', String(added));
+  if (!before.length) return toast(text, 8000);
+  const count = before.length;
+  const had = count === 1 ? t('docHadPagesOne') : t('docHadPages', String(count));
+  toast(`${text} ${had}`, 120000, { label: t('keepOnlyNew'), run: () => askKeepOnly(count, null, before) });
+}
+
+// Togliere le pagine di prima è definitivo: prima si chiede conferma, nello stesso avviso.
+// ids: le pagine nuove da tenere (cattura a tappe); old: oppure le pagine di prima da togliere (più schede)
+function askKeepOnly(before, ids, old) {
+  toast(before === 1 ? t('keepOnlyAskOne') : t('keepOnlyAsk', String(before)), 60000, [
+    { label: t('keepOnlyYes'), run: async () => {
+      hideToast();
+      try {
+        if (old) await removeOldPages(old);
+        else await keepOnlyNew(ids);
+        toast(t('keptOnlyNew'), 5000);
+      } catch (error) {
+        toast(t('errorFailed', error.message), 8000);
+      }
+    } },
+    { label: t('docClearNo'), run: hideToast },
+  ]);
 }
 
 function hideToast() {

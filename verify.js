@@ -200,7 +200,8 @@ export function renderFingerprint(panel, { name, hash, captured, saved }) {
   }, failed(copy)));
   const save = element('button', 'btn', t('fpSave'));
   save.title = t('fpSaveTitle');
-  save.addEventListener('click', () => download(new Blob([`${hash}  ${name}\n`], { type: 'text/plain' }), `${name}.sha256`).catch(failed(save)));
+  // application/octet-stream e non text/plain: con text/plain Chrome aggiunge «.txt» al nome (trovato da Chloe su Linux)
+  save.addEventListener('click', () => download(new Blob([`${hash}  ${name}\n`], { type: 'application/octet-stream' }), `${name}.sha256`).catch(failed(save)));
   const actions = element('div', 'actions');
   actions.append(copy, save);
   panel.replaceChildren(element('h2', '', t('fpTitle')), element('p', 'name', name), code, element('p', 'times', times), actions);

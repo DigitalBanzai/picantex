@@ -853,5 +853,170 @@
   },
   "resumedPartsOne": {
     "message": "Fortgesetzt: ein weiterer Teil zum Dokument hinzugefügt."
+  },
+  "canvasLost": {
+    "message": "Chrome hat Grafikspeicher freigegeben: Das Bild wird neu gezeichnet …"
+  },
+  "canvasRestored": {
+    "message": "Bild neu gezeichnet, mit allen Markierungen. Wenn das oft passiert, schließ die Editor-Tabs, die du nicht brauchst."
+  },
+  "canvasRestoreFailed": {
+    "message": "Das Bild lässt sich nicht neu zeichnen: Schließ die anderen Editor-Tabs und lade diesen neu (nicht gespeicherte Markierungen gingen verloren)."
+  },
+  "noteAccessLost": {
+    "message": "Die Seite wurde während der Aufnahme neu geladen oder hat die Adresse geändert: Hier ist, was bis dahin erfasst wurde."
+  },
+  "noteAccessLostResume": {
+    "message": "Die Seite wurde während der Aufnahme neu geladen oder hat die Adresse geändert: Die bis dahin erfassten Teile sind im Dokument. Um dort weiterzumachen, wo die Aufnahme stehen geblieben ist, geh zurück zur Seite und klick auf das Picantex-Symbol: Dort findest du \"Hier fortsetzen\"."
+  },
+  "errorAccessLost": {
+    "message": "Die Seite wurde direkt nach dem Klick neu geladen oder hat die Adresse geändert, und Chrome hat Picantex nicht weitermachen lassen. Geh zurück zur Seite und klick noch einmal auf das Picantex-Symbol."
+  },
+  "errorAccessLostResume": {
+    "message": "Zum Fortsetzen braucht Chrome einen neuen Klick auf das Picantex-Symbol, weil die Seite neu geladen wurde. Geh zurück zur Seite und klick auf das Symbol: Dort findest du \"Hier fortsetzen\"."
+  },
+  "popupResumeNote": {
+    "message": "Setzt die ganze Seite dort fort, wo sie stehen geblieben ist"
+  },
+  "errorResumeShorter": {
+    "message": "nach dem Neuladen ist die Seite kürzer als die Stelle, an der die Aufnahme gestoppt hat: Inhalte, die mit „Mehr anzeigen“ oder durch Scrollen geladen wurden, sind vielleicht verschwunden. Lade sie bis zu dieser Stelle erneut und drück über das Picantex-Symbol noch einmal auf „Hier fortsetzen“ oder starte eine neue Aufnahme. Die bereits erfassten Teile bleiben im Dokument."
+  },
+  "resumeSkip": {
+    "message": "Nicht fortsetzen"
+  },
+  "resumeSkipTitle": {
+    "message": "Die bereits erfassten Teile bleiben im Dokument"
+  },
+  "popupTabs": {
+    "message": "Die $1 ausgewählten Tabs aufnehmen"
+  },
+  "popupTabsNote": {
+    "message": "Jeweils die ganze Seite, dann wählst du, wohin speichern"
+  },
+  "batchTitle": {
+    "message": "Mehrere Tabs aufnehmen"
+  },
+  "batchAskLead": {
+    "message": "Um mehrere Tabs auf einmal aufzunehmen, muss Picantex die ausgewählten Seiten erreichen können, ohne dass du für jede auf das Symbol klickst."
+  },
+  "batchAskWhy": {
+    "message": "Chrome fragt dich nur einmal. Die Berechtigung dient nur dieser Funktion: alle anderen Aufnahmen funktionieren wie bisher, mit einem Klick auf das Symbol."
+  },
+  "batchAskPrivacy": {
+    "message": "Picantex sendet nichts ins Netz: die Seiten werden fotografiert und bleiben auf deinem Computer. Du kannst die Berechtigung jederzeit auf der Erweiterungsseite von Chrome entfernen."
+  },
+  "batchAskGrant": {
+    "message": "Erlauben und aufnehmen"
+  },
+  "batchAskDenied": {
+    "message": "Ohne die Berechtigung kann Picantex nicht mehrere Tabs auf einmal aufnehmen. Du kannst sie immer einzeln aufnehmen."
+  },
+  "batchCounts": {
+    "message": "$1 von $2 Tabs aufgenommen"
+  },
+  "batchSkippedCount": {
+    "message": "übersprungen: $1"
+  },
+  "batchVerifyOn": {
+    "message": "Prüfwerkzeuge an: jede Datei erhält den Stempel mit Adresse, Datum und Uhrzeit, und am Ende gibt es eine Datei mit allen Fingerabdrücken."
+  },
+  "batchVerifyOff": {
+    "message": "Prüfwerkzeuge aus: die Dateien heißen nur nach einer Nummer, ohne die Website."
+  },
+  "batchToDocument": {
+    "message": "Alles ins Dokument"
+  },
+  "batchToFiles": {
+    "message": "Alles als Dateien speichern"
+  },
+  "batchOpenEditor": {
+    "message": "Im Editor öffnen"
+  },
+  "batchPartial": {
+    "message": "Aufnahme mittendrin angehalten: hier ist der bis dahin aufgenommene Teil."
+  },
+  "batchLong": {
+    "message": "Lange Seite: sie ist schon im Dokument, in $1 Teilen."
+  },
+  "batchSkipBlocked": {
+    "message": "Diese Seite lässt sich nicht als ganze Seite aufnehmen."
+  },
+  "batchSkipNotAllowed": {
+    "message": "Seite von Chrome oder vom Store: sie kann nicht aufgenommen werden."
+  },
+  "batchSkipFailed": {
+    "message": "Aufnahme nicht gelungen."
+  },
+  "batchSkipStopped": {
+    "message": "Übersprungen: du hast die Aufnahme angehalten."
+  },
+  "batchWorking": {
+    "message": "Bereite $1 von $2 vor…"
+  },
+  "batchAddedToDocument": {
+    "message": "$1 Seiten ans Ende des Dokuments angefügt: du findest es im Editor."
+  },
+  "batchSavedFiles": {
+    "message": "$1 Dateien im Download-Ordner gespeichert, in $2."
+  },
+  "batchSavedFolder": {
+    "message": "$1 Dateien im Ordner „$2“ gespeichert."
+  },
+  "batchSaveCancelled": {
+    "message": "Speichern abgebrochen: $1 von $2 Dateien gespeichert."
+  },
+  "batchSaveCancelledStamp": {
+    "message": "Speichern abgebrochen: $1 von $2 Dateien gespeichert, ohne die Datei mit den Fingerabdrücken."
+  },
+  "batchEveryFile": {
+    "message": "Wenn Chrome bei jeder Datei nach dem Speicherort fragt, liegt das an einer Download-Einstellung von Chrome: Schalte sie aus, dann werden alle Dateien auf einmal gespeichert."
+  },
+  "batchDownloadSettings": {
+    "message": "Download-Einstellungen öffnen"
+  },
+  "batchExpired": {
+    "message": "Diese Übersicht ist nicht mehr verfügbar: sie bleibt, solange Chrome geöffnet ist."
+  },
+  "docHadPages": {
+    "message": "Das Dokument hatte schon $1 Seiten: Die neuen stehen am Ende. Du kannst alle in der Seitenleiste verwalten oder nur die neuen Seiten behalten."
+  },
+  "docHadPagesOne": {
+    "message": "Das Dokument hatte schon eine Seite: Die neuen stehen am Ende. Du kannst alle in der Seitenleiste verwalten oder nur die neuen Seiten behalten."
+  },
+  "docHadPagesEditor": {
+    "message": "Das Dokument hatte schon $1 Seiten: Die neuen stehen am Ende. Du kannst alle in der Seitenleiste des Editors verwalten oder nur die neuen Seiten behalten."
+  },
+  "docHadPagesOneEditor": {
+    "message": "Das Dokument hatte schon eine Seite: Die neuen stehen am Ende. Du kannst alle in der Seitenleiste des Editors verwalten oder nur die neuen Seiten behalten."
+  },
+  "keepOnlyNew": {
+    "message": "Nur diese behalten"
+  },
+  "keepOnlyAsk": {
+    "message": "Die $1 Seiten, die vorher im Dokument waren, entfernen? Sie lassen sich nicht wiederherstellen."
+  },
+  "keepOnlyAskOne": {
+    "message": "Die Seite, die vorher im Dokument war, entfernen? Sie lässt sich nicht wiederherstellen."
+  },
+  "keepOnlyYes": {
+    "message": "Ja, entfernen"
+  },
+  "keptOnlyNew": {
+    "message": "Erledigt: Im Dokument sind nur noch die neuen Seiten."
+  },
+  "newsTitle": {
+    "message": "Neu in $1:"
+  },
+  "newsText": {
+    "message": "Du kannst mehrere Tabs auf einmal aufnehmen. Wähle sie mit Strg+Klick auf die Tabs aus und öffne dann dieses Menü."
+  },
+  "newsAll": {
+    "message": "Alle Neuigkeiten"
+  },
+  "newsClose": {
+    "message": "Schließen"
+  },
+  "batchAddedHere": {
+    "message": "$1 Seiten am Ende des Dokuments hinzugefügt."
   }
 }

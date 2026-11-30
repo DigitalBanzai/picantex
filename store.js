@@ -98,6 +98,24 @@ export function deletePage(id) {
   return run('readwrite', (store) => store.delete(id), PAGES);
 }
 
+// Toglie dal documento tutte le pagine tranne quelle indicate (vedi «Tieni solo queste»); dice quante ne ha tolte
+export async function keepOnlyPages(ids) {
+  const keep = new Set(ids);
+  const old = (await loadPages()).filter((page) => !keep.has(page.id));
+  await run('readwrite', (store) => { for (const page of old) store.delete(page.id); return store.count(); }, PAGES);
+  return old.length;
+}
+
+// Identificativi delle pagine del documento, senza caricarne le immagini
+export function pageIds() {
+  return run('readonly', (store) => store.getAllKeys(), PAGES);
+}
+
+// Toglie dal documento le pagine indicate (quelle che c'erano prima di una cattura di più schede)
+export function removePages(ids) {
+  return run('readwrite', (store) => { for (const id of ids) store.delete(id); return store.count(); }, PAGES);
+}
+
 export function clearPages() {
   return run('readwrite', (store) => store.clear(), PAGES);
 }

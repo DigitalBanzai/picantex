@@ -853,5 +853,170 @@
   },
   "resumedPartsOne": {
     "message": "Ripresa: un'altra parte aggiunta al documento."
+  },
+  "canvasLost": {
+    "message": "Chrome ha liberato la memoria grafica: sto ridisegnando l'immagine…"
+  },
+  "canvasRestored": {
+    "message": "Immagine ridisegnata, con tutti i segni. Se succede spesso, chiudi le schede dell'editor che non ti servono."
+  },
+  "canvasRestoreFailed": {
+    "message": "Non riesco a ridisegnare l'immagine: chiudi le altre schede dell'editor e ricarica questa (i segni non salvati andrebbero persi)."
+  },
+  "noteAccessLost": {
+    "message": "La pagina si è ricaricata o ha cambiato indirizzo durante la cattura: qui c'è la parte catturata fino a quel momento."
+  },
+  "noteAccessLostResume": {
+    "message": "La pagina si è ricaricata o ha cambiato indirizzo durante la cattura: le parti catturate fino a quel momento sono nel documento. Per continuare da dove si è fermata, torna sulla pagina e clicca l'icona di Picantex: troverai «Continua da qui»."
+  },
+  "errorAccessLost": {
+    "message": "La pagina si è ricaricata o ha cambiato indirizzo subito dopo il clic, e Chrome non ha lasciato continuare Picantex. Torna sulla pagina e clicca di nuovo l'icona di Picantex."
+  },
+  "errorAccessLostResume": {
+    "message": "Per riprendere, Chrome chiede un nuovo clic sull'icona di Picantex, perché la pagina si è ricaricata. Torna sulla pagina e clicca l'icona: troverai «Continua da qui»."
+  },
+  "popupResumeNote": {
+    "message": "Riprende la pagina intera dal punto in cui si era fermata"
+  },
+  "errorResumeShorter": {
+    "message": "la pagina, ricaricata, è più corta del punto in cui ci eravamo fermati: forse i contenuti caricati con «Mostra altri» o scorrendo sono spariti. Caricali di nuovo fino a quel punto e premi ancora «Continua da qui» dall'icona di Picantex, oppure avvia una nuova cattura. Le parti già fatte restano nel documento."
+  },
+  "resumeSkip": {
+    "message": "Non continuare"
+  },
+  "resumeSkipTitle": {
+    "message": "Le parti già catturate restano nel documento"
+  },
+  "popupTabs": {
+    "message": "Cattura le $1 schede selezionate"
+  },
+  "popupTabsNote": {
+    "message": "Pagina intera di ognuna, poi scegli dove salvarle"
+  },
+  "batchTitle": {
+    "message": "Cattura di più schede"
+  },
+  "batchAskLead": {
+    "message": "Per catturare più schede insieme, Picantex deve poter entrare nelle pagine selezionate senza un clic sull'icona per ognuna."
+  },
+  "batchAskWhy": {
+    "message": "Chrome te lo chiede una volta sola. Il permesso serve solo a questa funzione: le altre catture continuano a funzionare come prima, con il clic sull'icona."
+  },
+  "batchAskPrivacy": {
+    "message": "Picantex non manda niente in rete: le pagine vengono fotografate e restano sul tuo computer. Puoi togliere il permesso quando vuoi, dalla pagina delle estensioni di Chrome."
+  },
+  "batchAskGrant": {
+    "message": "Consenti e cattura"
+  },
+  "batchAskDenied": {
+    "message": "Senza il permesso Picantex non può catturare più schede insieme. Puoi sempre catturarle una alla volta."
+  },
+  "batchCounts": {
+    "message": "$1 schede catturate su $2"
+  },
+  "batchSkippedCount": {
+    "message": "saltate: $1"
+  },
+  "batchVerifyOn": {
+    "message": "Strumenti di verifica accesi: ogni file avrà il timbro con indirizzo, data e ora, e alla fine ci sarà un file con tutte le impronte."
+  },
+  "batchVerifyOff": {
+    "message": "Strumenti di verifica spenti: i file avranno come nome solo un numero, senza il sito."
+  },
+  "batchToDocument": {
+    "message": "Metti tutto nel documento"
+  },
+  "batchToFiles": {
+    "message": "Salva tutto come file"
+  },
+  "batchOpenEditor": {
+    "message": "Apri nell'editor"
+  },
+  "batchPartial": {
+    "message": "Cattura fermata a metà: c’è la parte fatta fin lì."
+  },
+  "batchLong": {
+    "message": "Pagina lunga: è già nel documento, in $1 parti."
+  },
+  "batchSkipBlocked": {
+    "message": "Questa pagina non si lascia catturare per intero."
+  },
+  "batchSkipNotAllowed": {
+    "message": "Pagina di Chrome o dello store: non si può catturare."
+  },
+  "batchSkipFailed": {
+    "message": "Cattura non riuscita."
+  },
+  "batchSkipStopped": {
+    "message": "Saltata: hai fermato la cattura."
+  },
+  "batchWorking": {
+    "message": "Preparo $1 di $2…"
+  },
+  "batchAddedToDocument": {
+    "message": "Aggiunte $1 pagine in fondo al documento: lo trovi nell'editor."
+  },
+  "batchSavedFiles": {
+    "message": "Salvati $1 file nella cartella dei download, in $2."
+  },
+  "batchSavedFolder": {
+    "message": "Salvati $1 file nella cartella «$2»."
+  },
+  "batchSaveCancelled": {
+    "message": "Salvataggio interrotto: salvati $1 file su $2."
+  },
+  "batchSaveCancelledStamp": {
+    "message": "Salvataggio interrotto: salvati $1 file su $2, senza il file delle impronte."
+  },
+  "batchEveryFile": {
+    "message": "Se Chrome ti chiede dove salvare ogni file, è per un'impostazione dei download di Chrome: spegnendola, i file si salvano tutti insieme."
+  },
+  "batchDownloadSettings": {
+    "message": "Apri le impostazioni dei download"
+  },
+  "batchExpired": {
+    "message": "Questo riepilogo non è più disponibile: dura finché Chrome resta aperto."
+  },
+  "docHadPages": {
+    "message": "Il documento aveva già $1 pagine: le nuove sono in fondo. Puoi gestirle tutte nella barra laterale oppure puoi tenere solo le pagine nuove."
+  },
+  "docHadPagesOne": {
+    "message": "Il documento aveva già una pagina: le nuove sono in fondo. Puoi gestirle tutte nella barra laterale oppure puoi tenere solo le pagine nuove."
+  },
+  "docHadPagesEditor": {
+    "message": "Il documento aveva già $1 pagine: le nuove sono in fondo. Puoi gestirle tutte nella barra laterale dell'editor oppure puoi tenere solo le pagine nuove."
+  },
+  "docHadPagesOneEditor": {
+    "message": "Il documento aveva già una pagina: le nuove sono in fondo. Puoi gestirle tutte nella barra laterale dell'editor oppure puoi tenere solo le pagine nuove."
+  },
+  "keepOnlyNew": {
+    "message": "Tieni solo queste"
+  },
+  "keepOnlyAsk": {
+    "message": "Tolgo dal documento le $1 pagine che c'erano prima? Non si possono recuperare."
+  },
+  "keepOnlyAskOne": {
+    "message": "Tolgo dal documento la pagina che c'era prima? Non si può recuperare."
+  },
+  "keepOnlyYes": {
+    "message": "Sì, togli"
+  },
+  "keptOnlyNew": {
+    "message": "Fatto: nel documento restano solo le pagine nuove."
+  },
+  "newsTitle": {
+    "message": "Novità della $1:"
+  },
+  "newsText": {
+    "message": "puoi catturare più schede insieme. Selezionale con Ctrl+clic sulle linguette, poi apri questo menu."
+  },
+  "newsAll": {
+    "message": "Tutte le novità"
+  },
+  "newsClose": {
+    "message": "Chiudi"
+  },
+  "batchAddedHere": {
+    "message": "Aggiunte $1 pagine in fondo al documento."
   }
 }
