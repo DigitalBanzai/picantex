@@ -211,7 +211,8 @@ function onClick(e) {
     files: () => fileInput.click(),
     remove: () => removePage(button.closest('li').dataset.id),
     save: savePdf,
-    print: () => printImages(pages.map(sourceOf)),
+    // Senza timbro: sourceOf vuole come secondo valore il timbro, non la posizione che le darebbe map (1.9.1)
+    print: () => printImages(pages.map((page) => sourceOf(page))),
     clear: () => askClear(true),
     'clear-no': () => askClear(false),
     'clear-yes': emptyDocument,

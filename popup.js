@@ -199,8 +199,10 @@ document.querySelector('#version').textContent = `Picantex ${chrome.runtime.getM
 // «Tutte le novità» apre la pagina del sito nella lingua di Picantex.
 const { news } = await chrome.storage.local.get('news');
 const version = chrome.runtime.getManifest().version;
-if (news === version && t('newsText') !== 'newsText') {
-  document.querySelector('#news-title').textContent = t('newsTitle', version);
+// Le novità sono della versione vera e propria: la 1.9.1 mostra quelle della 1.9 (vedi background.js)
+const release = version.split('.').slice(0, 2).join('.');
+if (news === release && t('newsText') !== 'newsText') {
+  document.querySelector('#news-title').textContent = t('newsTitle', release);
   document.querySelector('#news').hidden = false;
 }
 const closeNews = () => chrome.storage.local.remove('news');

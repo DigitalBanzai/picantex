@@ -907,10 +907,13 @@ function carryNotes() {
     else await chrome.storage.local.remove(CARRIED);
   });
 }
-chrome.runtime.onInstalled.addListener(({ reason }) => {
+chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
   if (reason !== 'update' || INCOGNITO) return;
-  // Le novità di questa versione: il menu dell'icona le mostra finché non le chiudi (vedi popup.js)
-  chrome.storage.local.set({ news: chrome.runtime.getManifest().version }).catch(() => {});
+  // Le novità di questa versione: il menu dell'icona le mostra finché non le chiudi (vedi popup.js). Solo quando
+  // cambia la versione vera e propria (1.9 → 1.10), non per una correzione (1.9 → 1.9.1)
+  const release = (version = '') => version.split('.').slice(0, 2).join('.');
+  const current = release(chrome.runtime.getManifest().version);
+  if (release(previousVersion) !== current) chrome.storage.local.set({ news: current }).catch(() => {});
   moveNotes(async () => {
     const { [CARRIED]: notes = [] } = await chrome.storage.local.get(CARRIED);
     if (notes.length) await chrome.storage.session.set(Object.fromEntries(notes.map((note) => [NOTE_PREFIX + note.id, note])));
