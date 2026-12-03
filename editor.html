@@ -8,8 +8,8 @@
 <body class="editor">
   <!-- I testi arrivano da _locales tramite gli attributi data-i18n (vedi i18n.js) -->
   <header id="topbar">
-    <!-- In alto il file e la vista: salvarlo (con gli strumenti di verifica), aprire, copiare, stampare,
-         il documento a più pagine; poi annulla e ripeti, la misura e lo zoom -->
+    <!-- In alto il file e la vista: salvarlo, con il formato e la raccolta (con gli strumenti di verifica), aprire,
+         copiare, stampare; poi annulla e ripeti, la misura e lo zoom -->
     <div class="group">
       <button class="btn accent" data-action="save" data-i18n-title="saveTitle">
         <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg><span data-i18n="save"></span>
@@ -19,6 +19,10 @@
         <option value="jpeg">JPEG</option>
         <option value="pdf">PDF</option>
       </select>
+      <!-- La raccolta accanto a Salva: con immagini nella raccolta, Salva apre la tendina delle scelte (Radu, 1/12) -->
+      <button class="btn" data-action="doc-toggle" data-i18n-title="docButtonTitle">
+        <svg viewBox="0 0 24 24"><path d="M8 3h8l4 4v10H8zM16 3v4h4"/><path d="M8 7H4v14h12v-4"/></svg><span id="doc-count"></span>
+      </button>
       <button class="btn icon" data-action="verify-menu" data-i18n-title="verifyTitle">
         <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
       </button>
@@ -36,9 +40,6 @@
       <button class="btn icon" data-action="print" data-i18n-title="printTitle">
         <svg viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2M7 14h10v6H7z"/></svg>
       </button>
-      <button class="btn" data-action="doc-toggle" data-i18n-title="docButtonTitle">
-        <svg viewBox="0 0 24 24"><path d="M8 3h8l4 4v10H8zM16 3v4h4"/><path d="M8 7H4v14h12v-4"/></svg><span id="doc-count"></span>
-      </button>
     </div>
 
     <div class="group">
@@ -53,7 +54,7 @@
       </button>
     </div>
 
-    <span id="size-info"><span id="size-image"></span><span id="size-zoom"></span></span>
+    <span id="size-info"><span id="part-of" hidden></span><span id="size-image"></span><span id="size-zoom"></span></span>
     <select id="zoom" data-i18n-title="zoomTitle">
       <option value="width" data-i18n="zoomWidth"></option>
       <option value="page" data-i18n="zoomPage"></option>
@@ -82,6 +83,20 @@
       <button data-action="doc-open">
         <svg viewBox="0 0 24 24"><path d="M8 3h8l4 4v10H8zM16 3v4h4"/><path d="M8 7H4v14h12v-4"/></svg><span data-i18n="openDocument"></span><small id="open-doc-count"></small>
       </button>
+    </div>
+
+    <!-- Tendina di «Salva», quando la raccolta ha delle immagini: che cosa salvare, la misura e il peso del PDF
+         (vedi editor.js, drawSaveMenu). Uscire dalla barra in alto, gestire nel pannello della raccolta. -->
+    <div class="dropdown output-menu" id="save-menu" hidden>
+      <!-- Le voci le scrive editor.js: dipendono dal formato e da che cosa c'è nell'editor -->
+      <div id="save-items" class="output-items"></div>
+      <div id="save-size" class="choice"><span data-i18n="saveSize"></span><button data-size="original" data-i18n="docOriginal"></button><button data-size="a4">A4</button></div>
+      <div id="save-weight" class="choice" data-i18n-title="pdfWeightTitle"><span data-i18n="pdfWeight"></span><button data-weight="full" data-i18n="weightFull"></button><button data-weight="light" data-i18n="weightLight"></button><button data-weight="email" data-i18n="weightEmail"></button></div>
+    </div>
+
+    <!-- Tendina di «Stampa», quando la raccolta ha delle immagini: che cosa stampare, come per Salva -->
+    <div class="dropdown output-menu" id="print-menu" hidden>
+      <div id="print-items" class="output-items"></div>
     </div>
 
     <!-- Tendina della verifica (vedi verify.js): gli interruttori e, dopo un salvataggio, l'impronta -->
@@ -181,30 +196,30 @@
       </header>
       <p id="doc-empty" data-i18n="docEmpty"></p>
       <ol id="doc-pages"></ol>
+      <!-- «Scegli le pagine…»: si spuntano le pagine da salvare in un PDF (vedi document.js, choosePages) -->
+      <div id="doc-choose" hidden>
+        <span data-i18n="docChooseHint"></span>
+        <button class="btn accent" data-doc="save-chosen"></button>
+        <button class="btn" data-doc="choose-cancel" data-i18n="docChooseCancel"></button>
+      </div>
       <div id="doc-actions">
-        <button class="btn accent" data-doc="add">
-          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="docAdd"></span>
-        </button>
+        <!-- L'immagine aperta: «Aggiungi questa immagine», oppure, se è già nella raccolta, «Salva le modifiche
+             nell'immagine N», acceso solo quando c'è qualcosa da salvare; accanto, «come nuova» (vedi syncAddButton) -->
+        <div class="add-row">
+          <button class="btn accent" data-doc="add">
+            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="docAdd"></span>
+          </button>
+          <button class="btn as-new" data-doc="add-new" data-i18n="docAddAsNew" data-i18n-title="docAddAsNewTitle" hidden></button>
+        </div>
         <button class="btn" data-doc="files" data-i18n-title="docAddFilesTitle">
           <svg viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2.5h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg><span data-i18n="docAddFiles"></span>
         </button>
         <input type="file" id="doc-files" accept="image/*,application/pdf,.pdf" multiple hidden>
-        <label data-i18n-title="docLayoutTitle">
-          <span data-i18n="docLayout"></span>
-          <select id="doc-layout">
-            <option value="original" data-i18n="docOriginal"></option>
-            <option value="a4">A4</option>
-          </select>
-        </label>
-        <div class="row">
-          <button class="btn" data-doc="save" data-i18n="docSave"></button>
-          <button class="btn" data-doc="print" data-i18n="docPrint"></button>
-        </div>
         <button class="btn danger" data-doc="clear">
           <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><span data-i18n="docClear"></span>
         </button>
         <div id="doc-confirm" hidden>
-          <span data-i18n="docClearAsk"></span>
+          <span id="doc-confirm-text"></span>
           <div class="row">
             <button class="btn danger" data-doc="clear-yes" data-i18n="docClearYes"></button>
             <button class="btn" data-doc="clear-no" data-i18n="docClearNo"></button>

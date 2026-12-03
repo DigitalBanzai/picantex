@@ -1,6 +1,6 @@
 // Editor: mostra la schermata catturata e gestisce strumenti, ritaglio e salvataggio.
-import { addToDocument, drawDocument, keepOnlyNew, printImages, removeOldPages, saveDocumentPdf, setupDocument, toggleDocument } from './document.js';
-import { buildFileName, compose, download, encode } from './export.js';
+import { addToDocument, announceEditing, choosePages, drawDocument, keepOnlyNew, pageCount, pageLayout, partsOf, printCaptureParts, printDocument, printImages, removeOldPages, saveCaptureParts, saveDocumentImages, saveDocumentPdf, saveImageSheets, setPageLayout, setupDocument, toggleDocument } from './document.js';
+import { buildFileName, compose, download, encode, fileSize, pdfWeight, setPdfWeight, weighedPdf, weightNotice } from './export.js';
 import { buildBase } from './frames.js';
 import { loadLanguage, localizePage, saveLanguage, t } from './i18n.js';
 import {
@@ -12,6 +12,7 @@ import { fetchFromTab, isLocalFile, openFileUrl } from './tab-file.js';
 import { loadCapture, purgeOldCaptures, saveCapture } from './store.js';
 import { addStamp, embedStamp, pdfInfo, renderFingerprint, sha256, verifyEnabled, watchVerify } from './verify.js';
 import { openHelp, setupHints } from './hint.js';
+import { countSave, setupRating } from './rating.js';
 const $ = (selector) => document.querySelector(selector);
 const canvas = $('#canvas');
 const ctx = canvas.getContext('2d');
@@ -87,11 +88,17 @@ async function init() {
     markSaved: (snapshot) => markSaved(snapshot),
     toast,
     hideToast,
+    // Un avviso diverso da quello con questa azione è sullo schermo (vedi «Annulla» dopo aver svuotato la raccolta)
+    toastOther: (action) => !$('#toast').hidden && toastAction !== action,
+    edited: () => Boolean(state.base) && Boolean(state.editing || history.stack[history.index] !== savedSnapshot),
+    setAside: () => setAside(),
+    linkPage: (id) => linkPage(id),
     // Aprendo o chiudendo il pannello cambia lo spazio per l'immagine: va riadattata se è "a misura"
     relayout: () => state.base && typeof state.zoom !== 'number' && resizeCanvas(),
   });
 
   const params = new URLSearchParams(location.search);
+  setupRating(); // la stellina dell'invito a valutare Picantex, se è il momento (vedi rating.js)
   // L'errore può essere una nostra chiave oppure un messaggio di Chrome, che resta com'è
   if (params.has('error')) return fail(t('errorCapture', t(params.get('error'))));
   // Un'immagine aperta direttamente in una scheda di Chrome: la si riprende da lì, a piena risoluzione
@@ -146,13 +153,21 @@ async function init() {
     // Il documento aveva già delle pagine: le nuove sono in fondo, e si può tenere solo quelle
     const had = before ? ` ${before === 1 ? t('docHadPagesOne') : t('docHadPages', String(before))}` : '';
     const text = parts + (capture.note ? ` ${t(capture.note)}` : '') + had;
+    // La raccolta aveva già delle immagini: «Tieni solo queste» va per primo, è la scelta che più spesso serve
+    // (Radu, 2/12: le parti di prima si sommavano alle nuove senza che lui se ne accorgesse)
     toast(text, 120000, [
       resume,
+      before && ids.length && { label: t('keepOnlyNew'), run: () => askKeepOnly(before, ids) },
       { label: t('longSaveNow'), run: () => { hideToast(); saveDocumentPdf(); } },
       // Rivedendo le parti l'avviso si chiude: se il documento aveva già pagine, lo si ricorda con la proposta
       { label: t('longReview'), run: () => (before && ids.length ? offerKeepOnly(before, ids) : hideToast()) },
-      before && ids.length && { label: t('keepOnlyNew'), run: () => askKeepOnly(before, ids) },
     ]);
+  } else if (capture.pdfPages) {
+    // Più pagine di un PDF aperte nell'editor (vedi pdf-open.js): sono nel documento, qui c'è la prima
+    toggleDocument(true, false);
+    const { count, before = 0, ids = [] } = capture.pdfPages;
+    const had = before ? ` ${before === 1 ? t('docHadPagesOne') : t('docHadPages', String(before))}` : '';
+    toast(t('pdfPagesInDocument', count) + had, 30000, before && ids.length ? { label: t('keepOnlyNew'), run: () => askKeepOnly(before, ids) } : null);
   } else if (resume) toast(t(capture.note), 120000, resume);
   else if (capture.note) toast(t(capture.note), 8000);
   // Foto di un PDF aperto in Chrome: con Picantex se ne avrebbero tutte le pagine e il testo
@@ -166,6 +181,44 @@ async function init() {
       },
     });
   }
+}
+
+// Svuotando la raccolta, l'immagine aperta che ne faceva parte se ne va con lei: l'editor resta vuoto, ma per
+// «Annulla» si tiene tutto in memoria. Dà la funzione che la rimette com'era (se nel frattempo non si è aperto altro).
+function setAside() {
+  if (!state.base) return null;
+  commitText();
+  const kept = {
+    state: { ...state, selected: null, drag: null, picking: null, pendingCrop: null },
+    stack: history.stack, index: history.index, saved: savedSnapshot, somewhere: keptSomewhere,
+    address: location.href, title: document.title,
+  };
+  Object.assign(state, { base: null, objects: [], selected: null, text: [], meta: {}, crop: null });
+  history.stack = [];
+  history.index = -1;
+  window.history.replaceState(null, '', `editor.html${location.hash}`);
+  document.title = t('editorTitle');
+  $('#size-image').textContent = '';
+  $('#size-zoom').textContent = '';
+  showOpenPanel();
+  drawDocument();
+  return () => {
+    if (state.base) return false;
+    Object.assign(state, kept.state);
+    history.stack = kept.stack;
+    history.index = kept.index;
+    savedSnapshot = kept.saved;
+    keptSomewhere = kept.somewhere;
+    window.history.replaceState(null, '', kept.address);
+    document.title = kept.title;
+    $('#open-panel').hidden = true;
+    $('#canvas-wrap').hidden = false;
+    resizeCanvas();
+    syncControls();
+    updateButtons();
+    drawDocument();
+    return true;
+  };
 }
 
 function updateTitle() {
@@ -224,19 +277,51 @@ async function openFromTab(src, name, tabId) {
   toast(t(isLocalFile(src) ? 'imageLocalHint' : 'imageDownloadFailed', name), 12000);
 }
 
-// Riapre nell'editor una pagina del documento, con il suo testo: finite le modifiche, il pannello la
-// aggiorna al suo posto (vedi document.js). Con un lavoro già aperto si usa un'altra scheda.
+// Riapre nell'editor una pagina della raccolta, con il suo testo: finite le modifiche, il pannello la aggiorna al
+// suo posto (vedi document.js). Sempre in questa scheda, al posto dell'immagine che c'era: si lavora pagina per
+// pagina senza aprire una scheda per ognuna. Se l'immagine aperta ha modifiche non ancora al sicuro, prima si chiede.
+// Anche un'immagine appena catturata che non è né nella raccolta né salvata in un file: sostituirla senza chiedere
+// la farebbe sparire (chiudendo la scheda invece si sa che cosa si lascia)
+let keptSomewhere = false;
+const unsaved = () => Boolean(state.base) && (state.editing || history.stack[history.index] !== savedSnapshot
+  || (!state.meta.docPage && !keptSomewhere));
+
 async function openDocumentPage(page) {
+  commitText();
+  if (state.base && page.id === state.meta.docPage && !unsaved()) return; // è già questa
+  if (unsaved()) return askBeforeOpening(page);
+  return replaceWithPage(page);
+}
+
+async function replaceWithPage(page) {
   const id = crypto.randomUUID();
   await purgeOldCaptures();
   await saveCapture({
     id, created: Date.now(), captured: page.captured ?? page.created, mode: 'image', title: page.title || '', url: page.url || '', dpr: page.unit,
     frames: [{ blob: page.blob, y: 0 }], text: { scale: 1, words: page.words || [] }, docPage: page.id,
   });
-  const url = `editor.html?id=${id}#document`;
-  if (!state.base) return location.replace(url);
-  const tab = await chrome.tabs.getCurrent();
-  chrome.tabs.create({ url, index: tab.index + 1, openerTabId: tab.id });
+  markSaved(); // la scelta è già stata fatta: uscendo, Chrome non deve chiedere di nuovo
+  location.replace(`editor.html?id=${id}#document`);
+}
+
+// Modifiche non al sicuro: rimetterle nella raccolta e aprire (la scelta normale), aprire senza salvarle, o restare
+function askBeforeOpening(page) {
+  // Il pulsante del pannello dice già che cosa farebbe: «Aggiorna la pagina 1» oppure «Aggiungi questa immagine»
+  const inCollection = Boolean(state.meta.docPage) && /\d/.test($('[data-doc="add"] span').textContent);
+  const keep = inCollection ? t('docThenOpen', $('[data-doc="add"] span').textContent) : t('docAddAndOpen');
+  const edited = state.editing || history.stack[history.index] !== savedSnapshot;
+  toast(t(edited ? 'docUnsavedBeforeOpen' : 'docNotKeptBeforeOpen'), 60000, [
+    {
+      label: keep,
+      run: async () => {
+        hideToast();
+        await addToDocument();
+        if (history.stack[history.index] === savedSnapshot) replaceWithPage(page); // se non è andata, l'avviso dell'errore resta e la pagina pure
+      },
+    },
+    { label: t('docOpenDiscard'), run: () => { hideToast(); replaceWithPage(page); } },
+    { label: t('docOpenCancel'), run: hideToast },
+  ]);
 }
 
 const isPdf = (file, name = file.name || '') => file.type === 'application/pdf' || /\.pdf$/i.test(name);
@@ -308,6 +393,7 @@ function commit() {
 let savedSnapshot = null;
 const markSaved = (snapshot = history.stack[history.index]) => {
   savedSnapshot = snapshot;
+  announceEditing();
 };
 window.addEventListener('beforeunload', (e) => {
   if (state.base && (state.editing || history.stack[history.index] !== savedSnapshot)) e.preventDefault();
@@ -1148,6 +1234,8 @@ function updateButtons() {
   $('[data-action="layer-forward"]').disabled = !layers?.forward;
   $('[data-action="layer-backward"]').disabled = !layers?.backward;
   $('[data-action="layer-back"]').disabled = !layers?.back;
+  // Il pulsante della raccolta e il segno della matita seguono le modifiche (vedi announceEditing in document.js)
+  announceEditing();
 }
 
 // --- Livelli ---
@@ -1532,7 +1620,19 @@ async function withBusy(message, task) {
   }
 }
 
-function exportImage() {
+// a4: i PDF su fogli A4, le immagini divise nei fogli A4 (un file ciascuno, in una cartella: vedi document.js).
+// weight: { light, shrink } per il PDF («Ottimizza» com'è nel pannello); un PDF pesante, l'avviso propone di rifarlo
+// più leggero (vedi weightNotice in export.js)
+function exportImage(a4 = false, weight = pdfWeight()) {
+  if (a4 && formatSelect.value !== 'pdf') {
+    if (busy || !state.base) return undefined;
+    commitText();
+    const snapshot = history.stack[history.index];
+    return saveImageSheets(compose(state), state.unit, state.meta, formatSelect.value, () => {
+      markSaved(snapshot);
+      keptSomewhere = true;
+    });
+  }
   return withBusy(t('preparing'), async () => {
     const format = formatSelect.value;
     const snapshot = history.stack[history.index];
@@ -1540,16 +1640,136 @@ function exportImage() {
     let words = format === 'pdf' ? wordsToExport() : undefined;
     const stamped = verify && stampOn;
     if (stamped) ({ canvas: image, words } = addStamp(image, state.meta, state.unit, words));
-    let blob = await encode(image, format, state.unit, words, stamped ? pdfInfo(state.meta) : undefined);
-    if (stamped) blob = await embedStamp(blob, format, state.meta);
+    const make = async (options) => {
+      const made = await encode(image, format, state.unit, words, stamped ? pdfInfo(state.meta) : undefined, { ...options, a4 });
+      return stamped ? embedStamp(made, format, state.meta) : made;
+    };
+    // Il PDF con il peso scelto nella tendina («Per email» può rifarlo con meno pixel); le immagini come sono
+    const { blob, shrunk } = format === 'pdf' ? await weighedPdf(make, weight) : { blob: await make({}), shrunk: false };
     // Da qui in poi è aperta la finestra di salvataggio: l'avviso "preparo il file" non serve più
     hideToast();
     const name = await download(blob, buildFileName(format, verify ? state.meta.url : ''));
-    toast(t(name ? 'saved' : 'saveCancelled'));
+    const notice = name && format === 'pdf' && weightNotice(blob.size, weight, shrunk, (next) => exportImage(a4, next));
+    if (notice) toast(`${t('saved')} · ${fileSize(blob.size)} · ${notice.note}`, notice.action ? 30000 : 12000, notice.action);
+    else toast(name ? `${t('saved')} · ${fileSize(blob.size)}` : t('saveCancelled'));
     if (name) markSaved(snapshot);
+    if (name) keptSomewhere = true;
+    if (name) countSave();
     if (name && verify) showSavedFingerprint({ name, hash: await sha256(blob), captured: state.meta.captured, saved: Date.now() });
   });
 }
+
+// La scelta al salvataggio (1.10): con delle pagine nel documento, «Salva» chiede che cosa salvare. Solo
+// l'immagine dell'editor (nel formato scelto accanto), tutto il documento in un PDF, oppure alcune pagine, da
+// spuntare nel pannello: chi raccoglie molto può salvare intanto solo ciò che gli serve. Lì accanto «Ottimizza»
+// per un PDF più leggero. Senza documento «Salva» salva l'immagine, come sempre.
+function save() {
+  if (busy || (!state.base && !pageCount())) return;
+  if (!pageCount()) return exportImage();
+  if (dropdown?.menu === $('#save-menu')) return closeDropdown();
+  drawSaveMenu();
+  openDropdown($('#save-menu'), $('#topbar [data-action="save"]'));
+  $('#save-menu [data-save]').focus();
+  return undefined;
+}
+
+// La misura: «Originale» o «A4» (vedi pageLayout). Vale per tutte le voci: in A4 le immagini escono divise nei fogli
+// A4 (tagliati fra le righe), i PDF su fogli A4. Cambiandola le righe sotto le voci si aggiornano subito.
+$('#save-size').addEventListener('click', (e) => {
+  const size = e.target.closest('[data-size]')?.dataset.size;
+  if (!size) return;
+  setPageLayout(size);
+  drawSaveMenu();
+  nudgeSaveItems();
+});
+
+// Il peso del PDF: «Pieno», «Leggero», «Per email» (vedi pdfWeight in export.js)
+$('#save-weight').addEventListener('click', (e) => {
+  const weight = e.target.closest('[data-weight]')?.dataset.weight;
+  if (!weight) return;
+  setPdfWeight(weight);
+  drawSaveMenu();
+  nudgeSaveItems();
+});
+
+// Scelte misura o peso, le voci sopra fanno una pulsazione leggera: l'occhio torna lì, «adesso scegli che cosa
+// salvare» (Radu, 2/12: dopo aver scelto, non si capiva come andare avanti)
+function nudgeSaveItems() {
+  const items = $('#save-items');
+  items.classList.remove('nudge');
+  void items.offsetWidth; // ricomincia l'animazione anche se era appena partita
+  items.classList.add('nudge');
+}
+
+function drawSaveMenu() {
+  const count = pageCount();
+  // Ogni voce dice che cosa salva e, sotto, che cosa esce: l'utente non deve mai chiedersi «cosa sto salvando?».
+  // Il formato scelto accanto decide se esce un PDF o delle immagini (una per immagine della raccolta, o una per
+  // foglio A4 se nel pannello la misura delle pagine è A4). Le parole: «cattura» è quello che si è catturato,
+  // «parte» un suo pezzo quando è troppo lunga, «immagine» ogni elemento della raccolta, «pagina» solo A4 e PDF.
+  const format = formatSelect.value;
+  const pdf = format === 'pdf';
+  const name = formatSelect.selectedOptions[0].textContent;
+  const a4 = pageLayout() === 'a4';
+  const number = (n) => n.toLocaleString(document.documentElement.lang || undefined);
+  // Editor vuoto (la raccolta aperta dal menu dell'icona): si salva solo dalla raccolta
+  const single = !state.base ? '' : pdf ? t('resultPdf') : a4 ? t('resultA4', name) : t('resultFile', name, number(state.crop.w), number(state.crop.h));
+  const several = (n) => (pdf ? t('resultPdf') : a4 ? t('resultA4', name) : t('resultFiles', n, name));
+  const parts = partsOf(state.meta.docPage);
+  const items = [];
+  if (parts) {
+    const index = parts.findIndex((page) => page.id === state.meta.docPage) + 1;
+    items.push({ save: 'capture', icon: 'capture', label: t('saveWholeCapture', parts.length), result: several(parts.length) });
+    items.push({ save: 'image', icon: 'image', label: t('saveOpenPart', index, parts.length), result: single });
+  } else if (state.base) {
+    items.push({ save: 'image', icon: 'image', label: t('saveThisImage'), result: single });
+  }
+  // «Tutta la raccolta» solo se c'è qualcosa oltre alla cattura aperta (altrimenti sarebbe la stessa cosa)
+  if (!parts || count > parts.length) {
+    items.push({ save: 'document', icon: 'collection', label: count === 1 ? t('saveWholeCollectionOne') : t('saveWholeCollection', count), result: several(count) });
+  }
+  items.push({ save: 'choose', icon: 'choose', label: t('saveChooseImages'), result: '' });
+  $('#save-items').replaceChildren(...items.map((item) => outputButton(item, 'save')));
+  for (const button of document.querySelectorAll('#save-size [data-size]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.size === (a4 ? 'a4' : 'original')));
+  }
+  $('#save-weight').hidden = !pdf;
+  for (const button of document.querySelectorAll('#save-weight [data-weight]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.weight === pdfWeight()));
+  }
+}
+
+const OUTPUT_ICONS = {
+  image: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 16l5-5 4 4 2-2 5 5"/>',
+  capture: '<rect x="6" y="2.5" width="12" height="19" rx="1.5"/><path d="M6 9h12M6 15h12"/>',
+  collection: '<path d="M8 3h9l3 3v13H8z"/><path d="M5 6v15h11"/>',
+  choose: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+};
+
+// Una voce delle tendine di Salva e di Stampa: che cosa, e sotto, se serve, che cosa esce
+function outputButton(item, kind, icons = OUTPUT_ICONS) {
+  const button = document.createElement('button');
+  button.dataset[kind] = item[kind];
+  button.innerHTML = `<svg viewBox="0 0 24 24">${icons[item.icon]}</svg><span class="what"><b></b><small></small></span>`;
+  button.querySelector('b').textContent = item.label;
+  button.querySelector('small').textContent = item.result || '';
+  button.querySelector('small').hidden = !item.result;
+  return button;
+}
+
+$('#save-menu').addEventListener('click', (e) => {
+  const choice = e.target.closest('[data-save]')?.dataset.save;
+  if (!choice) return;
+  closeDropdown();
+  const format = formatSelect.value;
+  commitText();
+  if (choice === 'image') exportImage(pageLayout() === 'a4');
+  else if (choice === 'capture') saveCaptureParts(state.meta.docPage, format);
+  else if (choice === 'document') {
+    if (format === 'pdf') saveDocumentPdf();
+    else saveDocumentImages(format);
+  } else if (choice === 'choose') choosePages(state.meta.docPage, format);
+});
 
 // --- Strumenti di verifica (vedi verify.js) ---
 // Si accendono dalla tendina dello scudo, accanto a «Salva»: dopo ogni salvataggio, nella stessa
@@ -1681,6 +1901,51 @@ function printImage() {
   printImages([{ canvas: compose(state), pixelsPerPoint: state.unit / POINTS_PER_CSS_PIXEL }]);
 }
 
+// «Stampa» come «Salva» (Radu, 2/12): con la raccolta vuota stampa l'immagine aperta; con delle immagini nella
+// raccolta chiede che cosa stampare, con le stesse voci di Salva. Il pannello della raccolta serve a gestirla.
+function print() {
+  if (busy || (!state.base && !pageCount())) return undefined;
+  if (!pageCount()) return printImage();
+  if (dropdown?.menu === $('#print-menu')) return closeDropdown();
+  const count = pageCount();
+  const parts = partsOf(state.meta.docPage);
+  const items = [];
+  if (parts) {
+    const index = parts.findIndex((page) => page.id === state.meta.docPage) + 1;
+    items.push({ print: 'capture', icon: 'capture', label: t('saveWholeCapture', parts.length) });
+    items.push({ print: 'image', icon: 'image', label: t('saveOpenPart', index, parts.length) });
+  } else if (state.base) {
+    items.push({ print: 'image', icon: 'image', label: t('saveThisImage') });
+  }
+  if (!parts || count > parts.length) {
+    items.push({ print: 'document', icon: 'collection', label: count === 1 ? t('saveWholeCollectionOne') : t('saveWholeCollection', count) });
+  }
+  items.push({ print: 'choose', icon: 'choose', label: t('saveChooseImages') });
+  $('#print-items').replaceChildren(...items.map((item) => outputButton(item, 'print')));
+  openDropdown($('#print-menu'), $('#topbar [data-action="print"]'));
+  $('#print-menu [data-print]').focus();
+  return undefined;
+}
+
+$('#print-menu').addEventListener('click', (e) => {
+  const choice = e.target.closest('[data-print]')?.dataset.print;
+  if (!choice) return;
+  closeDropdown();
+  commitText();
+  if (choice === 'image') printImage();
+  else if (choice === 'capture') printCaptureParts(state.meta.docPage);
+  else if (choice === 'document') printDocument();
+  else if (choice === 'choose') choosePages(state.meta.docPage, 'pdf', 'print');
+});
+
+// Dopo «Aggiungi questa immagine» l'immagine aperta è quella della raccolta: il legame resta anche riaprendo la scheda
+async function linkPage(pageId) {
+  state.meta.docPage = pageId;
+  const id = new URLSearchParams(location.search).get('id');
+  const capture = id && await loadCapture(id);
+  if (capture) await saveCapture({ ...capture, docPage: pageId });
+}
+
 function copyImage() {
   return withBusy(t('copying'), async () => {
     const png = encode(compose(state), 'png');
@@ -1706,17 +1971,35 @@ async function resumeCapture(resume) {
   if (!ok) toast(t('resumeGone'), 8000);
 }
 
-// action: un pulsante { label, run }, oppure un elenco di pulsanti
+// action: un pulsante { label, run }, oppure un elenco di pulsanti. Con lo stesso action dell'avviso già aperto
+// (un avanzamento: «pagina 12 di 506» e «Ferma») cambia solo il testo: il pulsante resta lo stesso, altrimenti
+// un clic cadrebbe a metà fra due pulsanti e Chrome non lo conterebbe.
+let toastAction = null;
 function toast(text, duration = 3500, action = null) {
   const el = $('#toast');
-  el.replaceChildren(text);
-  for (const one of [action].flat().filter(Boolean)) {
+  // Sopra il testo, sotto i pulsanti: anche con la finestra stretta il testo resta leggibile (Radu, 2/12)
+  const words = el.querySelector('.toast-text');
+  if (action && action === toastAction && !el.hidden && words) {
+    words.textContent = text;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, duration);
+    return;
+  }
+  toastAction = action;
+  const line = document.createElement('span');
+  line.className = 'toast-text';
+  line.textContent = text;
+  const buttons = [action].flat().filter(Boolean).map((one) => {
     const button = document.createElement('button');
     button.className = 'btn';
     button.textContent = one.label;
     button.addEventListener('click', one.run);
-    el.append(button);
-  }
+    return button;
+  });
+  const row = document.createElement('div');
+  row.className = 'toast-actions';
+  row.append(...buttons);
+  el.replaceChildren(line, ...(buttons.length ? [row] : []));
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, duration);
@@ -1783,13 +2066,13 @@ canvas.addEventListener('contextmenu', (e) => {
 });
 
 const actions = {
-  save: exportImage,
+  save,
   copy: copyImage,
   // Passa dall'evento copy, come Ctrl+C: è lì che l'oggetto finisce negli appunti
   'copy-object': () => document.execCommand('copy'),
   'paste-object': () => pasteClip(clip, menuPoint),
   'copy-text': () => copyPageText(state.crop),
-  print: printImage,
+  print,
   'verify-menu': () => toggleDropdown($('#verify-menu'), $('[data-action="verify-menu"]')),
   'open-menu': toggleOpenMenu,
   colors: () => toggleDropdown($('#color-pop'), $('#color-button'), 'side'),
@@ -1898,9 +2181,9 @@ window.addEventListener('keydown', (e) => {
     moveLayer(key === 'arrowup' ? (e.shiftKey ? 'front' : 'forward') : (e.shiftKey ? 'back' : 'backward'));
   } else if (mod && key === 'z') travel(e.shiftKey ? 1 : -1);
   else if (mod && key === 'y') travel(1);
-  else if (mod && key === 's') exportImage();
+  else if (mod && key === 's') save();
   // La stampa del browser stamperebbe l'editor con tutte le sue barre: qui si stampa l'immagine
-  else if (mod && key === 'p') printImage();
+  else if (mod && key === 'p') print();
   // Con un oggetto selezionato Ctrl+C copia l'oggetto (vedi copyObject); senza, o con Maiusc, l'immagine
   else if (mod && key === 'c' && (e.shiftKey || !state.selected)) copyImage();
   else if (key === 'delete' || key === 'backspace') deleteSelected();

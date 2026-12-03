@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title data-i18n="captureWindowTitle">Picantex</title>
+  <style>
+    body { margin: 0; padding: 18px; background: #1f2124; color: #e8eaed; font: 14px/1.45 system-ui, sans-serif; }
+    .box { display: flex; gap: 12px; align-items: flex-start; max-width: 280px; }
+    img { flex: none; }
+    b { display: block; margin-bottom: 4px; color: #5ec26a; }
+    p { margin: 0; color: #a9adb4; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <!-- La finestra di cattura di una serie di schede (vedi capture-window.js): si vede solo in un angolo -->
+  <div class="box">
+    <img src="icons/icon32.png" alt="" width="28" height="28">
+    <div>
+      <b data-i18n="captureWindowTitle"></b>
+      <p data-i18n="captureWindowText"></p>
+    </div>
+  </div>
+  <script type="module" src="capture-window-page.js"></script>
+</body>
+</html>

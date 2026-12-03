@@ -7,14 +7,17 @@ const PAGES = 'pages';
 // Dossier, e il materiale di ciascuno (immagini con il testo che contengono): restano anch'essi
 const DOSSIERS = 'dossiers';
 const ASSETS = 'assets';
+// PDF da cui vengono pagine «leggere» del documento (1.10): il file una volta sola, le pagine si disegnano quando
+// servono (vedi document.js). Un PDF se ne va quando nel documento non resta nessuna sua pagina.
+const SOURCES = 'sources';
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 function openDb() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 3);
+    const request = indexedDB.open(DB_NAME, 4);
     request.onupgradeneeded = () => {
       const db = request.result;
-      for (const name of [STORE, PAGES, DOSSIERS]) {
+      for (const name of [STORE, PAGES, DOSSIERS, SOURCES]) {
         if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
       }
       if (!db.objectStoreNames.contains(ASSETS)) db.createObjectStore(ASSETS, { keyPath: 'id' }).createIndex('dossier', 'dossier');
@@ -84,6 +87,11 @@ export function savePage(page) {
   return run('readwrite', (store) => store.put(page), PAGES);
 }
 
+// Più pagine in una volta sola (le pagine leggere di un PDF: anche centinaia)
+export function savePages(pages) {
+  return run('readwrite', (store) => { for (const page of pages) store.put(page); return store.count(); }, PAGES);
+}
+
 // Pagine del documento, nell'ordine scelto dall'utente
 export async function loadPages() {
   const pages = await run('readonly', (store) => store.getAll(), PAGES);
@@ -94,8 +102,9 @@ export function countPages() {
   return run('readonly', (store) => store.count(), PAGES);
 }
 
-export function deletePage(id) {
-  return run('readwrite', (store) => store.delete(id), PAGES);
+export async function deletePage(id) {
+  await run('readwrite', (store) => store.delete(id), PAGES);
+  await pruneSources();
 }
 
 // Toglie dal documento tutte le pagine tranne quelle indicate (vedi «Tieni solo queste»); dice quante ne ha tolte
@@ -103,6 +112,7 @@ export async function keepOnlyPages(ids) {
   const keep = new Set(ids);
   const old = (await loadPages()).filter((page) => !keep.has(page.id));
   await run('readwrite', (store) => { for (const page of old) store.delete(page.id); return store.count(); }, PAGES);
+  await pruneSources();
   return old.length;
 }
 
@@ -112,12 +122,47 @@ export function pageIds() {
 }
 
 // Toglie dal documento le pagine indicate (quelle che c'erano prima di una cattura di più schede)
-export function removePages(ids) {
-  return run('readwrite', (store) => { for (const id of ids) store.delete(id); return store.count(); }, PAGES);
+export async function removePages(ids) {
+  const count = await run('readwrite', (store) => { for (const id of ids) store.delete(id); return store.count(); }, PAGES);
+  await pruneSources();
+  return count;
 }
 
-export function clearPages() {
-  return run('readwrite', (store) => store.clear(), PAGES);
+export async function clearPages() {
+  await run('readwrite', (store) => store.clear(), PAGES);
+  await run('readwrite', (store) => store.clear(), SOURCES);
+}
+
+// La miniatura di una pagina leggera, disegnata la prima volta che la si guarda
+export function setPageThumb(id, thumb) {
+  return run('readwrite', (store) => {
+    const found = store.get(id);
+    found.onsuccess = () => found.result && store.put({ ...found.result, thumb });
+    return found;
+  }, PAGES);
+}
+
+// --- PDF delle pagine leggere ---
+
+export function saveSource(source) {
+  return run('readwrite', (store) => store.put(source), SOURCES);
+}
+
+export function loadSource(id) {
+  return run('readonly', (store) => store.get(id), SOURCES);
+}
+
+// Tutti i PDF delle pagine leggere (per «Annulla» dopo aver svuotato la raccolta)
+export function loadSources() {
+  return run('readonly', (store) => store.getAll(), SOURCES);
+}
+
+// Toglie i PDF di cui nel documento non resta nessuna pagina leggera
+export async function pruneSources() {
+  const used = new Set((await loadPages()).filter((page) => !page.blob && page.source).map((page) => page.source));
+  const ids = await run('readonly', (store) => store.getAllKeys(), SOURCES);
+  const unused = ids.filter((id) => !used.has(id));
+  if (unused.length) await run('readwrite', (store) => { for (const id of unused) store.delete(id); return store.count(); }, SOURCES);
 }
 
 // Dà alle pagine l'ordine in cui compaiono gli identificativi

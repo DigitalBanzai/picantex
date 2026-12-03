@@ -256,10 +256,12 @@ canvas { display: block; touch-action: none; }
 #color-pop .btn[data-tool="picker"].active { border-color: var(--accent); color: var(--accent); }
 
 #toast {
-  position: fixed; left: 50%; bottom: 24px; z-index: 20; display: flex; align-items: center; gap: 14px;
-  transform: translateX(-50%); max-width: 80vw; padding: 9px 16px; border-radius: 6px;
+  position: fixed; left: 50%; bottom: 24px; z-index: 20; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  transform: translateX(-50%); width: max-content; max-width: min(640px, 90vw); padding: 10px 16px; border-radius: 6px;
   background: rgba(20, 21, 24, 0.94); color: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
 }
+/* Il testo sopra, i pulsanti sotto in fila (vanno a capo se non ci stanno) */
+#toast .toast-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #toast .btn { flex: none; border-color: var(--accent); color: var(--accent); font-weight: 600; }
 
 /* --- Documento a più pagine --- */
@@ -296,6 +298,23 @@ canvas { display: block; touch-action: none; }
 }
 #doc-pages .remove:hover { background: #a04a4a; }
 #doc-pages .size { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; }
+/* L'immagine aperta in questa scheda ha il bordo; quelle con modifiche non ancora salvate nella raccolta (qui o in
+   un'altra scheda dell'editor) la matita arancione */
+#doc-pages li.open { border-color: var(--accent); }
+#doc-pages .edited-mark {
+  position: absolute; top: 9px; right: 36px; display: flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 50%; background: #e8890c; color: #1b1c1f;
+}
+#doc-pages .edited-mark[hidden] { display: none; }
+#doc-pages .edited-mark svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+/* «Salva le modifiche nell'immagine N» è lungo (e in francese di più): va a capo invece di essere tagliato */
+#doc-actions [data-doc="add"] { min-width: 0; height: auto; min-height: 30px; padding-top: 5px; padding-bottom: 5px; white-space: normal; text-align: center; line-height: 1.25; }
+#doc-actions [data-doc="add"] svg { flex: none; }
+#doc-actions [data-doc="add"] span { min-width: 0; }
+/* Uno sopra l'altro (Radu, 2/12): sopra «Salva le modifiche nell'immagine N», sotto, più piccolo, «come nuova» */
+#doc-actions .add-row { display: flex; flex-direction: column; gap: 6px; }
+#doc-actions .btn.as-new { height: 26px; font-size: 13px; color: var(--muted); }
+#doc-actions .btn.as-new[hidden] { display: none; }
 
 #doc-actions {
   display: flex; flex-direction: column; gap: 8px; padding: 10px;
@@ -307,6 +326,51 @@ canvas { display: block; touch-action: none; }
 #doc-actions .row { display: flex; gap: 8px; }
 #doc-actions .row .btn { flex: 1; }
 #doc-confirm { display: flex; flex-direction: column; gap: 8px; color: #ff8a80; }
+#doc-actions .switch { padding: 2px 0; }
+/* «Scegli le pagine…»: una spunta su ogni pagina, al posto dei pulsanti soliti quelli per salvare le scelte */
+#doc-choose {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px;
+  border-top: 1px solid #1f2124; color: var(--muted);
+}
+#doc-choose[hidden], #document.choosing #doc-actions, #document.choosing .remove { display: none; }
+#doc-choose .btn { justify-content: center; border-color: var(--line); }
+#document.choosing #doc-pages li { cursor: pointer; }
+#document.choosing #doc-pages li:not(.picked) img { opacity: 0.55; }
+#document.choosing #doc-pages li.picked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+#doc-pages .pick {
+  position: absolute; top: 9px; right: 9px; width: 20px; height: 20px; margin: 0;
+  accent-color: var(--accent); pointer-events: none;
+}
+#save-menu, #print-menu { width: 360px; }
+/* Ogni voce: che cosa si salva o si stampa, e sotto, più piccolo, che cosa esce (quanti file, di che tipo) */
+.output-items > button {
+  display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px;
+  background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.output-items > button:hover, .output-items > button:focus-visible { background: var(--bar-hover); }
+#save-items.nudge > button { animation: nudge 0.6s ease-out; }
+@keyframes nudge {
+  0% { background: transparent; box-shadow: none; }
+  35% { background: rgba(94, 194, 106, 0.16); box-shadow: inset 0 0 0 1px rgba(94, 194, 106, 0.55); }
+  100% { background: transparent; box-shadow: none; }
+}
+@media (prefers-reduced-motion: reduce) { #save-items.nudge > button { animation-duration: 0.3s; } }
+.output-items svg { flex: none; width: 18px; height: 18px; margin-top: 2px; color: var(--accent); }
+.output-items .what { display: flex; flex-direction: column; gap: 1px; }
+.output-items .what b { font-weight: 500; }
+.output-items .what small { color: var(--muted); font-size: 12px; }
+/* La misura e il peso del PDF, nella tendina di Salva: pulsantini affiancati, quello scelto acceso */
+#save-menu .choice { display: flex; align-items: center; gap: 6px; padding: 8px 10px 4px; color: var(--ink); }
+#save-size { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+#save-menu .choice span { margin-right: auto; }
+#save-menu .choice button { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+#save-menu .choice button[aria-pressed="true"] { border-color: var(--accent); background: var(--bar-hover); color: var(--accent); font-weight: 600; }
+#save-weight[hidden] { display: none; }
+/* «Parte 1 di 5» in alto, accanto alla misura dell'immagine */
+#part-of { margin-right: 8px; padding: 1px 7px; border-radius: 9px; background: var(--bar-hover); color: var(--accent); font-size: 12px; }
+/* Le tendine della barra in alto scendono sopra la colonna degli strumenti, che le coprirebbe a sinistra; quelle che
+   escono di lato dalla colonna (colori, opzioni) restano sotto di lei */
+#topbar .dropdown { z-index: 32; }
 
 /* --- Stampa: sulla carta vanno solo i fogli preparati, uno per pagina A4 --- */
 
@@ -339,3 +403,63 @@ button.hint:hover { border-color: var(--accent); color: var(--accent); }
 .hint-bubble p { margin: 0 0 6px; }
 .hint-bubble a { color: var(--accent); }
 #document header .hint { margin-right: auto; }
+
+/* --- Invito a valutare Picantex (vedi rating.js) --- */
+#rate {
+  position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  border: 0; border-radius: 8px; background: none; cursor: pointer;
+}
+#rate:hover, #rate:focus-visible { background: var(--bar-hover, #4b5058); outline: none; }
+/* I costumi hanno i loro colori: niente tratto delle icone dell'editor */
+#rate svg, /* Con il pannello del documento aperto, l'invito gli sta accanto e non copre i suoi pulsanti */
+body:has(#document:not([hidden])) #rate-box { right: calc(264px + 22px); }
+#rate-box .who svg { fill: none; stroke: none; stroke-width: 0; }
+#rate svg { width: 26px; height: 26px; overflow: visible; }
+/* Passandoci sopra: la spiegazione */
+#rate .rate-tip {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: 260px; padding: 10px 12px;
+  border: 1px solid #55595f; border-radius: 8px; background: #26282c; color: #e8eaed;
+  font: 12px/1.45 system-ui, sans-serif; text-align: left; white-space: normal;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); opacity: 0; pointer-events: none; transition: opacity 0.15s;
+}
+#rate:hover .rate-tip, #rate:focus-visible .rate-tip { opacity: 1; }
+body:has(#rate-box) #rate .rate-tip { display: none; } /* con l'invito aperto la spiegazione non serve */
+/* Ogni tanto: un saltello e gli occhietti che si guardano intorno, poi tutto fermo */
+#rate.wiggle svg { animation: rate-hop 3.2s ease-in-out; transform-origin: 50% 90%; }
+#rate.wiggle .pupils { animation: rate-look 3.2s ease-in-out; }
+@keyframes rate-hop {
+  0%, 100% { transform: none; }
+  8% { transform: translateY(-4px) rotate(-6deg); }
+  16% { transform: translateY(0) rotate(4deg); }
+  24% { transform: translateY(-2px) rotate(-3deg); }
+  32% { transform: none; }
+}
+@keyframes rate-look {
+  0%, 30%, 100% { transform: none; }
+  40%, 52% { transform: translateX(-0.8px); }
+  62%, 74% { transform: translateX(0.8px); }
+  84% { transform: translateY(-0.5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #rate.wiggle svg, #rate.wiggle .pupils { animation: none; }
+}
+
+#rate-box {
+  position: fixed; right: 22px; bottom: 22px; z-index: 70; width: 320px; padding: 18px 18px 14px;
+  border: 1px solid #55595f; border-radius: 14px; background: #2b2d31; color: #e8eaed;
+  font: 14px/1.45 system-ui, sans-serif; text-align: center; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  animation: rate-in 0.35s ease-out;
+}
+#rate-box .who svg { width: 46px; height: 46px; overflow: visible; }
+#rate-box b { display: block; margin: 6px 0 4px; font-size: 16px; }
+#rate-box p { margin: 0 0 14px; color: #c9ced6; font-size: 13px; }
+#rate-box .row { display: flex; justify-content: center; gap: 8px; }
+#rate-box .links { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 10px; font-size: 12px; }
+#rate-box .links a, #rate-box .link { color: #a9adb4; background: none; border: 0; font: inherit; cursor: pointer; text-decoration: underline; }
+#rate-box .close {
+  position: absolute; top: 8px; right: 10px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px;
+  background: none; color: #a9adb4; font-size: 18px; cursor: pointer;
+}
+#rate-box .close:hover { background: #4b5058; color: #fff; }
+@keyframes rate-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #rate-box { animation: none; } }

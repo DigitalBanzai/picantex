@@ -50,6 +50,26 @@ async function compressRows(ctx, width, top, rows) {
   return compressed;
 }
 
+// Le righe [top, top + rows) in JPEG, per un PDF leggero («Ottimizza»): molto più piccolo, un filo meno nitido.
+// Il PDF lo accetta così com'è (filtro DCTDecode). shrink < 1 («Salva per email»): anche meno pixel per lato, con la
+// stessa qualità JPEG; nel PDF l'immagine occupa lo stesso spazio, il testo cercabile non cambia.
+const LIGHT_QUALITY = 0.78;
+// Il limite di «Salva per email»: almeno 0,8 pixel dell'immagine per pixel della pagina com'era sullo schermo. Sotto,
+// il testo piccolo diventa difficile da leggere: meglio un PDF che resta pesante di uno illeggibile.
+export const MIN_EMAIL_DENSITY = 0.8;
+async function jpegRows(canvas, top, rows, shrink = 1) {
+  const width = Math.max(1, Math.round(canvas.width * shrink));
+  const height = Math.max(1, Math.round(rows * shrink));
+  const band = new OffscreenCanvas(width, height);
+  const bandCtx = band.getContext('2d');
+  bandCtx.fillStyle = '#fff'; // il JPEG non ha trasparenza: le zone trasparenti diventano bianche, non nere
+  bandCtx.fillRect(0, 0, width, height);
+  if (shrink < 1) bandCtx.imageSmoothingQuality = 'high';
+  bandCtx.drawImage(canvas, 0, top, canvas.width, rows, 0, 0, width, height);
+  const blob = await band.convertToBlob({ type: 'image/jpeg', quality: LIGHT_QUALITY });
+  return { blob, width, height };
+}
+
 // Fasce in cui dividere un tratto d'immagine alto "height" pixel: { top, rows }
 function splitInBands(width, height) {
   const step = Math.max(BAND_OVERLAP * 4, Math.floor(MAX_BAND_BYTES / (width * 3)));
@@ -292,11 +312,15 @@ async function deflate(data) {
 // images: [{ canvas, pixelsPerPoint, words }], una per pagina del documento. canvas può essere anche una
 // funzione che lo prepara al momento: così le immagini si tengono in memoria una alla volta.
 // pixelsPerPoint: quanti pixel dell'immagine stanno in un punto tipografico.
-// words, facoltative: il testo da rendere ricercabile, [{ t, x, y, w, h, space }] in pixel dell'immagine.
+// words, facoltative: il testo da rendere ricercabile, [{ t, x, y, w, h, space }] in pixel dell'immagine; anche
+// una funzione che le dà dopo che canvas() ha preparato l'immagine (le pagine leggere dei PDF, vedi document.js).
 // links, facoltativi: zone che si aprono con un clic nel lettore, [{ x, y, w, h, url }] in pixel dell'immagine.
 // a4: impagina su fogli A4 invece di dare a ogni immagine una pagina della sua misura.
 // info, facoltative: le proprietà del documento ({ Title, Subject, Creator, Producer, CreationDate }).
-export async function imagesToPdf(images, a4 = false, info = null) {
+// light: immagini in JPEG invece che senza perdita: file molto più piccolo («Ottimizza»).
+// shrink, con light: quanto ridurre i pixel per lato («Salva per email»), mai sotto MIN_EMAIL_DENSITY.
+// onImage(index), facoltativa: chiamata prima di ogni immagine (avanzamento); se lancia un errore il PDF si ferma.
+export async function imagesToPdf(images, a4 = false, info = null, { light = false, shrink = 1, onImage = null } = {}) {
   // Il PDF vuole la posizione in byte di ogni oggetto: le parti sono solo ASCII o binarie
   const parts = [];
   const offsets = [];
@@ -315,7 +339,7 @@ export async function imagesToPdf(images, a4 = false, info = null) {
   let next = 3;
   const pages = [];
   const astral = new Map(); // i caratteri fuori dal piano base e il loro codice (vedi codeOf)
-  const hasText = images.some((image) => image.words?.length);
+  const hasText = images.some((image) => typeof image.words === 'function' || image.words?.length);
   const font = hasText ? next : 0;
   if (hasText) next += 6;
   const fontResource = hasText ? ` /Font << /F0 ${font} 0 R >>` : '';
@@ -323,11 +347,16 @@ export async function imagesToPdf(images, a4 = false, info = null) {
   push(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a])); // segnala che il file è binario
   object(1, '<< /Type /Catalog /Pages 2 0 R >>');
 
-  for (const image of images) {
-    const canvas = typeof image.canvas === 'function' ? await image.canvas() : image.canvas;
+  for (const [index, source] of images.entries()) {
+    onImage?.(index);
+    const canvas = typeof source.canvas === 'function' ? await source.canvas() : source.canvas;
+    const image = typeof source.words === 'function' ? { ...source, words: await source.words() } : source;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const { scale, sheets } = layOut(canvas, image.pixelsPerPoint, a4);
     const drawnWidth = (canvas.width * scale).toFixed(2);
+    // Per email: la riduzione chiesta, ma senza scendere sotto il limite di leggibilità di questa immagine
+    const shrinkHere = light && shrink < 1
+      ? Math.min(1, Math.max(shrink, MIN_EMAIL_DENSITY / (image.pixelsPerPoint * POINTS_PER_CSS_PIXEL))) : 1;
 
     for (const sheet of sheets) {
       // Ogni fascia viene disegnata al suo posto; l'origine del PDF è in basso a sinistra
@@ -385,6 +414,15 @@ export async function imagesToPdf(images, a4 = false, info = null) {
       }
 
       for (const [index, { top, rows }] of bands.entries()) {
+        if (light) {
+          const jpeg = await jpegRows(canvas, sheet.top + top, rows, shrinkHere);
+          offsets[firstImage + index] = position;
+          push(`${firstImage + index} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${jpeg.width} /Height ${jpeg.height} `
+            + `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.blob.size} >>\nstream\n`);
+          push(jpeg.blob);
+          push('\nendstream\nendobj\n');
+          continue;
+        }
         const pixels = await compressRows(ctx, canvas.width, sheet.top + top, rows);
         offsets[firstImage + index] = position;
         push(`${firstImage + index} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${rows} `
@@ -445,9 +483,9 @@ export async function imagesToPdf(images, a4 = false, info = null) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-// Una sola immagine, in una pagina della sua misura
-export function canvasToPdf(canvas, pixelsPerPoint, words, info) {
-  return imagesToPdf([{ canvas, pixelsPerPoint, words }], false, info);
+// Una sola immagine, in una pagina della sua misura (o sui fogli A4, con options.a4)
+export function canvasToPdf(canvas, pixelsPerPoint, words, info, options) {
+  return imagesToPdf([{ canvas, pixelsPerPoint, words }], Boolean(options?.a4), info, options);
 }
 
 // Un indirizzo per un link del PDF, che lo vuole di soli caratteri ASCII: com'è scritto dal browser, che

@@ -1,6 +1,7 @@
 import { pickElement, selectArea } from './content_selection.js';
 import { loadLanguage, t } from './i18n.js';
 import { buildBase } from './frames.js';
+import { closeCaptureWindow, moveBack, moveIn, openCaptureWindow, retryTabs } from './capture-window.js';
 import { countPages, pageIds, purgeOldCaptures, removeStaleDatabases, saveCapture, savePage } from './store.js';
 // <notes>
 import {
@@ -14,7 +15,8 @@ const MAX_FULL_HEIGHT = 30000;
 // Rete di sicurezza contro le pagine senza fine: oltre questa altezza, in pixel CSS, la cattura si ferma
 const MAX_TOTAL_CSS = 1_000_000;
 // Chrome consente al massimo 2 chiamate al secondo a captureVisibleTab
-const CAPTURE_INTERVAL_MS = 600;
+// Chrome permette due foto al secondo (MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND): un piccolo margine sopra i 500 ms
+const CAPTURE_INTERVAL_MS = 530;
 
 // Stile applicato alla pagina mentre viene catturata per intero
 const CAPTURE_CSS = `
@@ -41,32 +43,44 @@ const INCOGNITO = chrome.extension.inIncognitoContext;
 
 // Scelta dell'utente, dal menu dell'icona: far scorrere anche i riquadri interni delle pagine.
 // È spenta finché non la accende: senza, si cattura solo ciò che scorre con la pagina.
-const followsPanels = async () => (await chrome.storage.local.get('panels')).panels === true;
+// «Scorri anche le sezioni interne»: acceso di serie (dalla 1.10), chi non lo vuole lo spegne
+const followsPanels = async () => (await chrome.storage.local.get('panels')).panels !== false;
 
 // Testi che vivono fuori dalle pagine dell'estensione: menu contestuale e suggerimento sull'icona.
 // Una volta per volta: due rifacimenti accavallati (la lingua cambiata due volte di fila, o l'avvio
 // insieme a un aggiornamento) creerebbero due volte le stesse voci.
 let languageApplied = Promise.resolve();
 function applyLanguage() {
-  languageApplied = languageApplied.then(rebuildMenu, rebuildMenu);
+  languageApplied = languageApplied.then(() => rebuildMenu(), () => rebuildMenu());
   return languageApplied;
 }
 
-async function rebuildMenu() {
+// Crea una voce del menu e aspetta che Chrome l'abbia fatta; restituisce l'errore, se c'è (senza lasciarlo «non
+// controllato» nella pagina delle estensioni)
+const menuItem = (props) => new Promise((resolve) => {
+  chrome.contextMenus.create(props, () => resolve(chrome.runtime.lastError?.message || null));
+});
+
+async function rebuildMenu(retry = true) {
   await loadLanguage();
   chrome.action.setTitle({ title: t('actionTitle') });
   await chrome.contextMenus.removeAll();
+  const errors = [];
+  const add = async (props) => { const error = await menuItem(props); if (error) errors.push(error); };
   // Una voce "Picantex" con dentro i tre comandi: senza, Chrome userebbe come titolo il nome lungo dell'estensione
-  chrome.contextMenus.create({ id: MENU_ROOT, title: 'Picantex', contexts: MENU_CONTEXTS });
+  await add({ id: MENU_ROOT, title: 'Picantex', contexts: MENU_CONTEXTS });
   for (const [id, key] of Object.entries(MENU_ITEMS)) {
-    chrome.contextMenus.create({ id, parentId: MENU_ROOT, title: t(key), contexts: MENU_CONTEXTS });
+    await add({ id, parentId: MENU_ROOT, title: t(key), contexts: MENU_CONTEXTS });
   }
   // <notes>
   // Le note: Chrome concede a un'estensione una sola voce principale, quindi stanno qui sotto. La nota a
   // margine (a fianco, nel pannello).
-  chrome.contextMenus.create({ id: 'notes-line', parentId: MENU_ROOT, type: 'separator', contexts: MENU_CONTEXTS });
-  chrome.contextMenus.create({ id: 'add-side-note', parentId: MENU_ROOT, title: t('pageNoteSide'), contexts: MENU_CONTEXTS });
+  await add({ id: 'notes-line', parentId: MENU_ROOT, type: 'separator', contexts: MENU_CONTEXTS });
+  await add({ id: 'add-side-note', parentId: MENU_ROOT, title: t('pageNoteSide'), contexts: MENU_CONTEXTS });
   // </notes>
+  // Qualcosa ha tolto il menu a metà (per esempio l'altra parte di Picantex, quella dell'incognito, che lo rifaceva
+  // nello stesso momento): lo si rifà una volta
+  if (errors.length && retry) await rebuildMenu(false);
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -128,6 +142,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   } else if (message.type === 'capture-state') {
     // Il popup chiede se nella scheda c'è una cattura in corso, e di che tipo
     sendResponse(capturing.get(message.tabId) || null);
+  } else if (message.type === 'capture-progress') {
+    // Il riquadro di avanzamento nel menu dell'icona: la pagina intera di questa scheda e la serie in corso
+    const tab = batchRun?.tab;
+    sendResponse({
+      mode: capturing.get(message.tabId) || null,
+      percent: progress.get(message.tabId) ?? null,
+      batch: batchRun ? {
+        index: batchRun.index ?? 0, total: batchRun.total ?? 0,
+        title: tab?.title || '', percent: tab ? progress.get(tab.id) ?? 0 : 0, tabId: tab?.id ?? null,
+      } : null,
+    });
   } else if (message.type === 'stop-capture') {
     // Esc sulla pagina (sender.tab) oppure il pulsante del popup (tabId). Uno script in una scheda
     // può fermare solo la cattura della sua scheda.
@@ -156,7 +181,7 @@ async function capture(mode, tab, detail) {
     else if (mode === 'element') await startElementPicker(tab);
     else if (mode === 'picked') await captureElement(tab);
     else if (mode === 'full') await captureFull(tab);
-    else if (mode === 'resume') await captureFull(tab, false, detail.from, detail.reach);
+    else if (mode === 'resume') await captureFull(tab, false, detail.from, detail.reach, false, detail.group);
     else if (mode === 'delayed') await captureDelayed(tab, detail);
     else await captureVisible(tab, detail);
   } catch (error) {
@@ -184,7 +209,15 @@ let batchRun = null; // la serie in corso: { stop, tab } (tab: la scheda che si 
 chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
   const current = batchRun?.tab;
   if (current && current.windowId === windowId && current.id !== tabId) {
-    chrome.tabs.update(current.id, { active: true }).catch(() => {});
+    retryTabs(() => chrome.tabs.update(current.id, { active: true })).catch(() => {});
+  }
+});
+
+// La finestra di cattura chiusa a mano: la serie si ferma (la scheda che vi stava è chiusa con lei)
+chrome.windows.onRemoved.addListener((windowId) => {
+  if (batchRun?.lane?.id === windowId) {
+    batchRun.stop = true;
+    batchRun.lane = null;
   }
 });
 
@@ -196,8 +229,19 @@ async function captureTabs(tabIds) {
   // Le pagine che il documento ha già: il riepilogo lo dice e propone di tenere solo le nuove
   const before = await pageIds().catch(() => []);
   let windowId;
+  // Finestra di cattura (vedi capture-window.js), solo con «Continua a lavorare mentre cattura» acceso: se si
+  // apre, ogni scheda vi passa il tempo della sua cattura
+  const { workWhileCapturing } = await chrome.storage.local.get('workWhileCapturing');
+  const first = await chrome.tabs.get(tabIds[0]).catch(() => null);
+  const lane = first && workWhileCapturing === true ? await openCaptureWindow(first.windowId) : null;
+  batchRun.lane = lane;
+  batchRun.total = tabIds.length;
   try {
-    for (const tabId of tabIds) {
+    for (const [index, tabId] of tabIds.entries()) {
+      batchRun.index = index;
+      // Su tutte le schede l'icona dice a che punto è la serie (la scheda in cattura mostra la sua percentuale)
+      chrome.action.setBadgeBackgroundColor({ color: '#c62828' }).catch(() => {});
+      chrome.action.setBadgeText({ text: `${index + 1}/${tabIds.length}` }).catch(() => {});
       const tab = await chrome.tabs.get(tabId).catch(() => null);
       if (!tab) continue; // chiusa nel frattempo
       windowId ??= tab.windowId;
@@ -205,13 +249,17 @@ async function captureTabs(tabIds) {
       items.push(item);
       if (batchRun.stop) { item.skipped = 'batchSkipStopped'; continue; }
       if (!/^(https?|file):/i.test(tab.url || '')) { item.skipped = 'batchSkipNotAllowed'; continue; }
+      let place = null;
       try {
-        // Si cambia scheda dentro la sua finestra, senza portarla davanti alle altre: intanto si può lavorare
-        // in altri programmi o in un'altra finestra di Chrome. Chrome però fotografa solo ciò che mostra: una
-        // finestra ridotta a icona va riaperta.
-        await chrome.tabs.update(tab.id, { active: true });
-        const win = await chrome.windows.get(tab.windowId).catch(() => null);
-        if (win?.state === 'minimized') await chrome.windows.update(tab.windowId, { state: 'normal' }).catch(() => {});
+        // Con la finestra di cattura la scheda vi si sposta: la persona resta libera nella sua finestra.
+        // Senza: si cambia scheda dentro la sua finestra, senza portarla davanti alle altre (intanto si può
+        // lavorare in altri programmi o in un'altra finestra di Chrome).
+        if (lane) place = await moveIn(lane, tab);
+        else await retryTabs(() => chrome.tabs.update(tab.id, { active: true }));
+        // Chrome fotografa solo ciò che mostra: una finestra ridotta a icona va riaperta
+        const shownIn = lane ? lane.id : tab.windowId;
+        const win = await chrome.windows.get(shownIn).catch(() => null);
+        if (win?.state === 'minimized') await chrome.windows.update(shownIn, { state: 'normal' }).catch(() => {});
         await tabReady(tab.id);
         const current = await chrome.tabs.get(tab.id);
         Object.assign(item, { title: current.title || item.title, url: current.url || item.url });
@@ -222,9 +270,13 @@ async function captureTabs(tabIds) {
       } catch (error) {
         console.error(error);
         item.skipped = /^batchSkip/.test(error?.message) ? error.message : 'batchSkipFailed';
+      } finally {
+        if (place) await moveBack(tab.id, place);
       }
     }
   } finally {
+    chrome.action.setBadgeText({ text: '' }).catch(() => {});
+    await closeCaptureWindow(lane);
     batchRun = null;
   }
   const run = crypto.randomUUID();
@@ -235,7 +287,7 @@ async function captureTabs(tabIds) {
 
 // Rimette davanti la scheda della serie e aspetta che Chrome la ridisegni
 async function backInFront(tab) {
-  await chrome.tabs.update(tab.id, { active: true }).catch(() => {});
+  await retryTabs(() => chrome.tabs.update(tab.id, { active: true })).catch(() => {});
   await sleep(400);
   return Boolean((await chrome.tabs.get(tab.id).catch(() => null))?.active);
 }
@@ -261,6 +313,7 @@ function setBadge(tab, text, color) {
 // intera fermata a metà tiene gli scatti fatti fin lì; un conto alla rovescia fermato non cattura nulla.
 const capturing = new Map(); // id della scheda -> 'full' | 'delayed'
 const stopping = new Set();  // schede in cui l'utente ha chiesto di fermarsi
+const progress = new Map();  // id della scheda -> avanzamento della pagina intera, da 0 a 1 (per il menu dell'icona)
 
 async function startTracking(tab, kind) {
   capturing.set(tab.id, kind);
@@ -286,11 +339,13 @@ async function captureSpacing() {
 
 async function grab(tab) {
   await captureSpacing();
+  // Il limite di Chrome conta le richieste da quando partono: la pausa si misura dall'inizio di questa
+  const startedAt = Date.now();
   try {
     const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
     return await (await fetch(dataUrl)).blob();
   } finally {
-    lastCaptureAt = Date.now();
+    lastCaptureAt = startedAt;
   }
 }
 
@@ -430,7 +485,9 @@ async function captureElement(tab) {
 // reachBefore: quanto era lungo il contenuto quando la cattura si è fermata
 // batch: cattura di più schede (vedi captureTabs). Invece di aprire l'editor, la cattura resta salvata e la
 // funzione dice dove: { id } per un'immagine, { parts } per una pagina lunga finita nel documento a tappe.
-async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefore = null, batch = false) {
+// group: la cattura a cui appartengono le parti (vedi savePart); una ripresa continua quella di prima
+async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefore = null, batch = false, group = null) {
+  const captureGroup = group ?? crypto.randomUUID();
   const target = { tabId: tab.id };
   // Una cattura nuova della scheda sostituisce una ripresa rimasta in sospeso
   if (resumeFrom === null) await dropResume(tab.id);
@@ -446,7 +503,7 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
     // Una ripresa partita dall'editor dopo che la pagina si è ricaricata: Chrome non dà più l'accesso finché
     // non si clicca l'icona, e lì il menu proporrà «Continua da qui»
     if (resumeFrom !== null && accessLost(error)) {
-      await keepResume(tab, resumeFrom, reachBefore);
+      await keepResume(tab, resumeFrom, reachBefore, captureGroup);
       throw new Error('errorAccessLostResume'); // chiave: la traduce l'editor
     }
     if (batch) throw new Error('batchSkipBlocked');
@@ -461,7 +518,7 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
     await runInPage(tab, pageRestore).catch(() => {});
     await chrome.scripting.removeCSS({ target, css: CAPTURE_CSS }).catch(() => {});
     // La proposta resta: ricaricati i contenuti fino a quel punto, «Continua da qui» funziona di nuovo
-    await keepResume(tab, resumeFrom, reachBefore);
+    await keepResume(tab, resumeFrom, reachBefore, captureGroup);
     throw new Error('errorResumeShorter'); // chiave: la traduce l'editor
   }
 
@@ -483,6 +540,7 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
   try {
     if (!page) throw new Error('errorElementGone'); // chiave: la traduce l'editor
     const count = page.positions.length;
+    page.group = captureGroup; // le parti di questa cattura (anche quelle di una ripresa) si riconoscono fra loro
     for (const [index, y] of page.positions.entries()) {
       // Fermata con Esc, dal riquadro o dal menu dell'icona: si tengono gli scatti fatti (almeno il primo)
       if (index > 0 && stopping.has(tab.id)) {
@@ -492,11 +550,14 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
       // L'avanzamento si vede sull'icona, in rosso, e davanti al titolo della scheda: niente sulla pagina,
       // che finirebbe nelle foto (e nasconderlo a ogni scatto la farebbe lampeggiare)
       const percent = `${Math.floor((index / count) * 100)}%`;
-      setBadge(tab, percent, '#c62828');
+      progress.set(tab.id, index / count);
+      // Sull'icona solo il numero: Chrome dà al riquadrino tre caratteri, e «85%» verrebbe tagliato
+      setBadge(tab, percent.slice(0, -1), '#c62828');
       runInPage(tab, pageTitleProgress, [`⏺ ${percent}`]).catch(() => {});
       let scrolledTo;
       let text;
       let blob;
+      let bar = null;
       try {
         scrolledTo = await runInPage(tab, pageScrollTo, [y, index, count, resuming]);
         if (!(await chrome.tabs.get(tab.id)).active) {
@@ -508,10 +569,15 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
           // fa comparire dopo lo scorrimento ha il tempo di comparire, e viene nascosto prima del testo e della foto
           await captureSpacing();
           await runInPage(tab, pageRehide).catch(() => false);
-          text = await readText(tab);
-          blob = await grab(tab);
+          // Il testo si legge mentre Chrome fa la foto: la pagina è ferma, e così non si aspetta due volte
+          [text, blob] = await Promise.all([readText(tab), grab(tab)]);
           // Ricaricata proprio fra lo scorrimento e la foto: la foto è della pagina nuova, non vale
           if (!(await runInPage(tab, () => Boolean(window.__picantexCapture)))) scrolledTo = null;
+          // Nell'ultima foto ci sono le barre fisse in basso (un banner dei cookie): se vanno oltre il riquadro che
+          // scorre, la composizione le riporta intere, da bordo a bordo (vedi arrange)
+          else if (index === count - 1 && page.layout === 'page' && page.clip) {
+            bar = await runInPage(tab, pageBottomBar, [page.clip]).catch(() => null);
+          }
         }
       } catch (error) {
         if (!accessLost(error) && !captureFailed(error)) throw error;
@@ -519,8 +585,8 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
         // se la pagina è ancora quella si riprova una volta, altrimenti ci si ferma come per un ricaricamento
         if (captureFailed(error) && scrolledTo !== null && await stillPrepared(tab)) {
           try {
-            await sleep(400);
-            blob = await grab(tab);
+            await sleep(600); // anche oltre il limite di due foto al secondo
+            [text, blob] = await Promise.all([readText(tab), grab(tab)]);
             if (!(await stillPrepared(tab))) scrolledTo = null;
           } catch (again) {
             if (!accessLost(again) && !captureFailed(again)) throw again;
@@ -546,10 +612,11 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
         parts.push(await savePart(tab, page, shots, scrolledTo, started, top(), !resuming && !parts.length));
         shots = [];
       }
-      shots.push({ blob, y: scrolledTo, words: text?.words });
+      shots.push({ blob, y: scrolledTo, words: text?.words, index, bar });
     }
   } finally {
     setBadge(tab, '');
+    progress.delete(tab.id);
     stopTracking(tab);
     await runInPage(tab, pageRestore).catch(() => {});
     await chrome.scripting.removeCSS({ target, css: CAPTURE_CSS }).catch(() => {});
@@ -563,12 +630,12 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
   // L'editor può non avere più l'accesso per far ripartire la cattura: lo farà il menu dell'icona, al prossimo
   // clic, che lo ridà sempre
   if (pageChanged && resume) {
-    await keepResume(tab, resume.from, resume.reach);
+    await keepResume(tab, resume.from, resume.reach, captureGroup);
     resume = undefined;
   }
   // Anche quando l'editor la propone, la ripresa resta nel menu dell'icona: chi chiude l'avviso per rivedere le
   // parti può riprendere da lì (o scegliere «Non continuare»)
-  if (resume) await keepResume(tab, resume.from, resume.reach);
+  if (resume) await keepResume(tab, resume.from, resume.reach, captureGroup);
   const lostNote = pageChanged && (page.staged ? 'noteAccessLostResume' : 'noteAccessLost');
 
   if (parts.length || resuming) {
@@ -621,15 +688,16 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
 // cambia indirizzo: da lì gli scatti e gli script vengono rifiutati con questi messaggi
 const accessLost = (error) => /activeTab|all_urls|Cannot access|cannot be scripted|permission/i.test(String(error?.message || error));
 // La foto della scheda non riuscita: Chrome non aveva un'immagine pronta (pagina che si ricarica o si ridisegna)
-const captureFailed = (error) => /Failed to capture tab|readback/i.test(String(error?.message || error));
+// Anche il limite di Chrome sulle foto al secondo (MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND): si aspetta e si riprova
+const captureFailed = (error) => /Failed to capture tab|readback|MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND/i.test(String(error?.message || error));
 // La pagina è ancora quella preparata per la cattura (non si è ricaricata e Picantex vi ha ancora accesso)
 const stillPrepared = (tab) => runInPage(tab, () => Boolean(window.__picantexCapture)).catch(() => false);
 
 // Una ripresa in sospeso per la scheda: il menu dell'icona la propone («Continua da qui») finché la scheda mostra
 // la stessa pagina. Sta in chrome.storage.session: sparisce con la sessione di Chrome.
 const resumeKey = (tabId) => `resume:${tabId}`;
-function keepResume(tab, from, reach) {
-  return chrome.storage.session.set({ [resumeKey(tab.id)]: { url: tab.url, from, reach } }).catch(() => {});
+function keepResume(tab, from, reach, group) {
+  return chrome.storage.session.set({ [resumeKey(tab.id)]: { url: tab.url, from, reach, group } }).catch(() => {});
 }
 function dropResume(tabId) {
   return chrome.storage.session.remove(resumeKey(tabId)).catch(() => {});
@@ -656,7 +724,7 @@ async function resumeCapture({ tabId, url, from, reach }) {
   await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
   await chrome.tabs.update(tab.id, { active: true });
   await sleep(300);
-  capture('resume', await chrome.tabs.get(tab.id), { from, reach });
+  capture('resume', await chrome.tabs.get(tab.id), { from, reach, group: kept.group });
   return true;
 }
 
@@ -696,6 +764,7 @@ async function savePart(tab, page, shots, end, captured, top = shots[0].y, head 
   await savePage({
     id, order: Date.now(), created: Date.now(), captured, blob, thumb: await partThumbnail(canvas),
     width: canvas.width, height: canvas.height, unit: scale, title: tab.title || '', url: tab.url || '', words,
+    group: page.group, // la cattura a cui appartiene: nella raccolta e in «Salva» le parti sono «Tutta la cattura»
   });
   return { id, blob, words };
 }
@@ -755,8 +824,35 @@ function arrange(page, shots, { start = shots[0].y, head = true, tail = true } =
       }
     }
     pieces.push(...shots.slice(head ? 1 : 0).map((shot) => ({ shot, x: clip.x, y: clip.y + shot.y - start, clip })));
+    // Le colonne laterali che scorrono: ogni scatto le mostra spostate dello stesso tratto del riquadro,
+    // finché arrivano in fondo; di ogni scatto si prende solo la parte nuova. Poi, se c'era, il pezzo fermo
+    // che stava sotto la colonna.
+    const firstIndex = shots[0].index ?? 0;
+    for (const { clip: side, max, under, step } of page.sides || []) {
+      const at = (shot) => Math.min((shot.index ?? 0) * step, max);
+      // In una tappa successiva la colonna può essere già finita in quelle prima: non va ripetuta
+      if (!head && firstIndex * step >= max) continue;
+      let covered = head ? side.y + side.h : -Infinity;
+      for (const shot of shots) {
+        const top = side.y + at(shot) - Math.min(firstIndex * step, max);
+        const bottom = top + side.h;
+        if (bottom <= covered) continue;
+        const from = Math.max(top, covered);
+        pieces.push({ shot, x: side.x, y: from, clip: { x: side.x, y: side.y + (from - top), w: side.w, h: bottom - from } });
+        covered = bottom;
+      }
+      if (under && covered > -Infinity && at(last) >= max) {
+        // Dal primo scatto: nell'ultimo ci sono le barre fisse in basso (un banner dei cookie), che non gli appartengono
+        pieces.push({ shot: head ? shots[0] : last, x: under.x, y: covered, clip: under });
+      }
+    }
     if (strip && tail) {
       pieces.push({ shot: last, x: strip.x, y: below + scrolled, clip: { x: strip.x, y: below, w: strip.w, h: rest } });
+    }
+    // La barra fissa in basso dell'ultima foto, intera: sopra le colonne laterali, dove sarebbe mancata
+    if (tail && last.bar) {
+      const { bar } = last;
+      pieces.push({ shot: last, x: bar.x, y: bar.y + scrolled, clip: bar });
     }
     extra = { size: { w: view.w, h: view.h + scrolled }, fill: page.fill };
   }
@@ -1172,6 +1268,37 @@ function pagePrepare(maxHeight, maxTotal, usePicked, panels, resumeFrom = null) 
     };
   }
 
+  // Pagina intera con un riquadro che scorre: anche le colonne di fianco a lui che nascondono del contenuto
+  // (l'indice di una documentazione, l'elenco delle conversazioni) scorrono, ognuna nella sua colonna, così
+  // nell'immagine si vedono per intero. Sotto di loro, nella stessa colonna, può esserci un pezzo fermo (la
+  // scelta della lingua): va messo dopo la fine della colonna (under).
+  const sides = [];
+  // (non in una ripresa: le colonne sono già nelle parti fatte prima)
+  if (scroller && !picked && panels && resumeFrom === null) {
+    const mainBox = innerBox(scroller);
+    const visit = (scope) => {
+      for (const el of scope.querySelectorAll('*')) {
+        if (el.shadowRoot) visit(el.shadowRoot);
+        if (el === scroller || within(el, scroller) || within(scroller, el)) continue;
+        if (!hides(el) || !el.checkVisibility({ visibilityProperty: true })) continue;
+        if (sides.some((side) => within(el, side.el) || within(side.el, el))) continue;
+        const box = innerBox(el);
+        const left = Math.max(box.left, 0);
+        const right = Math.min(box.right, vw);
+        const top = Math.max(box.top, 0);
+        const bottom = Math.min(box.bottom, vh);
+        // Una colonna vera: abbastanza grande, di fianco al riquadro (non sopra né sotto), in primo piano
+        if (right - left < 60 || bottom - top < 100) continue;
+        if (right > mainBox.left + 1 && left < mainBox.right - 1) continue;
+        if (bottom <= mainBox.top || top >= mainBox.bottom) continue;
+        const front = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+        if (!front || !(within(front, el) || within(el, front))) continue;
+        sides.push({ el, box: { left, right, top, bottom } });
+      }
+    };
+    visit(document);
+  }
+
   const size = clip ? clip.h : vh; // altezza di ciò che si vede a ogni tappa
   const reach = scroller ? scroller.scrollHeight - scroller.clientHeight + size : Math.max(root.scrollHeight, vh);
   let from = 0;
@@ -1229,9 +1356,42 @@ function pagePrepare(maxHeight, maxTotal, usePicked, panels, resumeFrom = null) 
     .map((el) => el && getComputedStyle(el).backgroundColor)
     .find((color) => color && !/^transparent$|^rgba\(.*,\s*0\)$/.test(color));
 
-  window.__picantexCapture = { ...saved, scroller, clip, port, overrides, only: Boolean(picked) && !whole };
+  // Le colonne laterali: niente barra, si parte dall'inizio, e alla fine tornano dov'erano
+  const snapTo = (value, round) => round(value * dpr) / dpr;
+  const columns = sides.map(({ el, box }) => {
+    if (!saved.trail.some(([known]) => known === el)) saved.trail.push([el, el.scrollLeft, el.scrollTop]);
+    overrides.push(['scrollbar-width', el.style.getPropertyValue('scrollbar-width'), el.style.getPropertyPriority('scrollbar-width'), el]);
+    el.style.setProperty('scrollbar-width', 'none', 'important');
+    const x = snapTo(box.left, Math.ceil);
+    const y = snapTo(box.top, Math.ceil);
+    const sideClip = { x, y, w: snapTo(box.right, Math.floor) - x, h: snapTo(box.bottom, Math.floor) - y };
+    // Il pezzo fermo sotto la colonna, fino al fondo del riquadro principale
+    const end = clip.y + clip.h;
+    const under = end - (sideClip.y + sideClip.h) >= 1
+      ? { x: sideClip.x, y: sideClip.y + sideClip.h, w: sideClip.w, h: end - (sideClip.y + sideClip.h) } : null;
+    // Ogni colonna scorre del suo passo (quello che mostra, meno un pixel), non di quello del riquadro: se è più
+    // bassa di lui, fra uno scatto e l'altro resterebbe una striscia mai fotografata
+    const step = Math.max(1, Math.floor(sideClip.h) - 1);
+    return { clip: sideClip, max: Math.max(0, el.scrollHeight - el.clientHeight), under, step };
+  });
+  window.__picantexCapture = {
+    ...saved, scroller, clip, port, overrides, only: Boolean(picked) && !whole,
+    // Per ogni colonna, gli elementi posizionati che stanno in cima (un pulsante «chiudi l'indice»): se negli scatti
+    // successivi sono ancora lì invece di scorrere via, restano fermi in modo loro e vanno tenuti solo nel primo
+    // (dentro la colonna o appoggiati sopra di lei, come su Stripe)
+    sides: sides.map((side, i) => {
+      const box = side.el.getBoundingClientRect();
+      const pinned = [...document.querySelectorAll('*')].filter((node) => {
+        if (node.contains(side.el) || getComputedStyle(node).position === 'static') return false;
+        const r = node.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.height < 80 && r.top >= box.top - 1 && r.top - box.top < 40
+          && r.left >= box.left - 1 && r.right <= box.right + 1;
+      });
+      return { el: side.el, step: columns[i].step, pinned };
+    }),
+  };
   return {
-    dpr, positions, clip, layout, rect, strip, missed, staged, from, reach,
+    dpr, positions, clip, layout, rect, strip, missed, staged, from, reach, sides: columns,
     truncated: to - from > total,
     view: { w: vw, h: vh },
     fill: fill || '#ffffff',
@@ -1244,9 +1404,11 @@ function pagePrepare(maxHeight, maxTotal, usePicked, panels, resumeFrom = null) 
 async function pageScrollTo(y, index, count, resumed = false) {
   // La pagina si è ricaricata (o è un'altra) durante la cattura: quello che pagePrepare aveva preparato non c'è più
   if (!window.__picantexCapture) return null;
-  const { scroller, clip, port, only } = window.__picantexCapture;
+  const { scroller, clip, port, only, sides = [] } = window.__picantexCapture;
   if (scroller) scroller.scrollTo({ top: y, behavior: 'instant' });
   else window.scrollTo({ left: window.scrollX, top: y, behavior: 'instant' });
+  // Le colonne laterali scorrono ognuna del suo passo, uno per scatto, fin dove arrivano (vedi pagePrepare e arrange)
+  for (const { el, step } of sides) el.scrollTo({ top: index * step, behavior: 'instant' });
   for (const el of document.querySelectorAll('[data-picantex-hidden]')) el.removeAttribute('data-picantex-hidden');
 
   // Il controllo si ripete subito prima della foto (vedi pageRehide): certe pagine fanno comparire una
@@ -1317,13 +1479,77 @@ async function pageScrollTo(y, index, count, resumed = false) {
       }
     }
   };
+  // Le colonne laterali che scorrono (vedi pagePrepare): ciò che resta fermo sopra di loro, agganciato al bordo
+  // o sovrapposto (un pulsante per chiuderle), si vede solo nel primo scatto, altrimenti si ripeterebbe
+  const hideOverSides = () => {
+    if (index === 0 || resumed) return;
+    for (const { el: side, pinned = [] } of sides) {
+      const box = side.getBoundingClientRect();
+      for (const node of pinned) {
+        const r = node.getBoundingClientRect();
+        if (r.bottom > box.top && r.top - box.top < 40) node.setAttribute('data-picantex-hidden', '');
+      }
+      for (const node of side.querySelectorAll('*')) {
+        const style = getComputedStyle(node);
+        if (style.position !== 'sticky' && style.position !== 'fixed') continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.width && rect.height && rect.top < box.top + 4 + (parseFloat(style.top) || 0)) node.setAttribute('data-picantex-hidden', '');
+      }
+      // Sopra la colonna senza farne parte: lo si trova guardando il punto in cima, al centro e a destra
+      for (const fx of [0.5, 0.92]) {
+        for (const front of document.elementsFromPoint(box.left + box.width * fx, box.top + 12)) {
+          if (front === side || side.contains(front) || front.contains(side)) break;
+          front.setAttribute('data-picantex-hidden', '');
+          break;
+        }
+      }
+    }
+  };
   hideFloating();
-  window.__picantexCapture.rehide = hideFloating;
+  hideOverSides();
+  window.__picantexCapture.rehide = () => { hideFloating(); hideOverSides(); };
 
-  // Lascia alla pagina il tempo di ridisegnarsi
+  // Lascia alla pagina il tempo di ridisegnarsi (ciò che compare dopo lo prende il secondo controllo, subito
+  // prima della foto: vedi pageRehide)
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  await new Promise((resolve) => setTimeout(resolve, 90));
   return scroller ? scroller.scrollTop : window.scrollY;
+}
+
+// Le barre fisse attaccate al fondo della finestra (un banner dei cookie, una barra di pulsanti) che nell'ultima
+// foto si vedono e vanno oltre i lati del riquadro che scorre (clip): il rettangolo che le contiene tutte, o null.
+// Il riquadro, da solo, ne darebbe solo la parte che gli sta sopra.
+function pageBottomBar(clip) {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  let bar = null;
+  for (const el of document.body.querySelectorAll('*')) {
+    if (getComputedStyle(el).position !== 'fixed') continue;
+    if (el.closest('[data-picantex-hidden]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    // Ciò che se ne vede: l'elemento e quello che contiene. Il banner di Stripe è un contenitore fisso alto zero
+    // sul fondo, con dentro la barra spostata in su
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    for (const node of [el, ...el.querySelectorAll('*')]) {
+      const r = node.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      left = Math.min(left, Math.max(r.left, 0));
+      top = Math.min(top, Math.max(r.top, 0));
+      right = Math.max(right, Math.min(r.right, width));
+      bottom = Math.max(bottom, Math.min(r.bottom, height));
+    }
+    if (right - left < 1 || bottom - top < 1) continue;
+    // In basso (anche staccata di poco dal bordo), non un pannello che copre mezza finestra
+    if (top < height / 2 || bottom < height - 40) continue;
+    // Dentro i lati del riquadro c'è già tutta
+    if (left >= clip.x - 1 && right <= clip.x + clip.w + 1) continue;
+    bar = bar
+      ? { x: Math.min(bar.x, left), y: Math.min(bar.y, top), r: Math.max(bar.r, right), b: Math.max(bar.b, bottom) }
+      : { x: left, y: top, r: right, b: bottom };
+  }
+  return bar && { x: Math.floor(bar.x), y: Math.floor(bar.y), w: Math.ceil(bar.r - Math.floor(bar.x)), h: Math.ceil(bar.b - Math.floor(bar.y)) };
 }
 
 // Ripete, subito prima della foto, il controllo di pageScrollTo: nasconde anche ciò che è comparso, fisso,
@@ -1620,9 +1846,9 @@ function pageRestore() {
   for (const el of document.querySelectorAll('[data-picantex-hidden]')) el.removeAttribute('data-picantex-hidden');
   const saved = window.__picantexCapture;
   if (saved) {
-    for (const [name, value, priority] of saved.overrides || []) {
-      if (value) saved.scroller.style.setProperty(name, value, priority);
-      else saved.scroller.style.removeProperty(name);
+    for (const [name, value, priority, el = saved.scroller] of saved.overrides || []) {
+      if (value) el.style.setProperty(name, value, priority);
+      else el.style.removeProperty(name);
     }
     for (const [el, left, top] of saved.trail || []) el.scrollTo({ left, top, behavior: 'instant' });
     window.scrollTo({ left: saved.x, top: saved.y, behavior: 'instant' });

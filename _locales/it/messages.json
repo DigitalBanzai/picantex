@@ -56,20 +56,35 @@
   "popupOpenApp": {
     "message": "Apri Picantex"
   },
+  "popupCollection": {
+    "message": "Nella raccolta: $1 immagini. Le catture lunghe e le pagine dei PDF vi si aggiungono in fondo."
+  },
+  "popupCollectionOne": {
+    "message": "Nella raccolta: un'immagine. Le catture lunghe e le pagine dei PDF vi si aggiungono in fondo."
+  },
+  "popupCollectionOpen": {
+    "message": "Apri la raccolta"
+  },
+  "popupCollectionClear": {
+    "message": "Svuota…"
+  },
+  "popupCollectionClearTitle": {
+    "message": "Apre la raccolta e chiede conferma prima di svuotarla"
+  },
   "popupOpenAppTitle": {
-    "message": "Apre Picantex senza catturare nulla: da lì si aprono un'immagine o un PDF del computer, il documento a più pagine e gli altri lavori"
+    "message": "Apre Picantex senza catturare nulla: da lì si aprono un'immagine o un PDF del computer, la raccolta e gli altri lavori"
   },
   "openMenu": {
     "message": "Apri"
   },
   "openMenuTitle": {
-    "message": "Apri un'immagine o un PDF del computer, oppure il documento a più pagine"
+    "message": "Apri un'immagine o un PDF del computer, oppure la raccolta"
   },
   "openFile": {
     "message": "Immagine o PDF dal computer…"
   },
   "openDocument": {
-    "message": "Documento a più pagine"
+    "message": "Raccolta di immagini"
   },
   "verifyTitle": {
     "message": "Strumenti di verifica: impronta e timbro dei file salvati"
@@ -99,7 +114,7 @@
     "message": "Dopo ogni salvataggio mostra l'impronta SHA-256 del file, con cui chiunque può controllare che non sia stato modificato, e permette di aggiungere un timbro con indirizzo completo della pagina, salvata da internet o caricata dal dispositivo, titolo, data e ora"
   },
   "stampTitle": {
-    "message": "Aggiunge sotto l'immagine una fascia con l'indirizzo completo della pagina, salvata da internet o caricata dal dispositivo, e la data e l'ora della cattura, secondo l'orologio di questo computer. Nelle proprietà del file scrive indirizzo completo, titolo, data e ora. Vale per i salvataggi di questa scheda, compreso il PDF del documento"
+    "message": "Aggiunge sotto l'immagine una fascia con l'indirizzo completo della pagina, salvata da internet o caricata dal dispositivo, e la data e l'ora della cattura, secondo l'orologio di questo computer. Nelle proprietà del file scrive indirizzo completo, titolo, data e ora. Vale per i salvataggi di questa scheda, compreso il PDF della raccolta"
   },
   "stampCaptured": {
     "message": "Catturata $1"
@@ -201,13 +216,13 @@
     "message": "La gomma dipinge con il colore dello sfondo. Per nascondere dati sensibili è più sicuro lo strumento Copertura piena."
   },
   "hintDocument": {
-    "message": "Raccoglie più immagini in un unico PDF ricercabile. Trascina le pagine per riordinarle; doppio clic per riaprirne una nell'editor."
+    "message": "Raccoglie più immagini in un unico PDF ricercabile. Trascina le immagini per riordinarle; doppio clic per riaprirne una nell'editor."
   },
   "purgeButton": {
     "message": "Svuota l'archivio adesso"
   },
   "purgeAsk": {
-    "message": "Cancellare subito tutte le catture dell'archivio? Non si potranno recuperare. Le pagine del documento restano, e le immagini già aperte nell'editor restano finché non ne chiudi la scheda."
+    "message": "Cancellare subito tutte le catture dell'archivio? Non si potranno recuperare. Le immagini della raccolta restano; quelle già aperte nell'editor restano finché non ne chiudi la scheda."
   },
   "purgeYes": {
     "message": "Svuota"
@@ -467,6 +482,18 @@
   "saved": {
     "message": "File salvato"
   },
+  "pdfHeavy": {
+    "message": "troppo pesante per molte email"
+  },
+  "saveForEmail": {
+    "message": "Salva per email"
+  },
+  "pdfForEmail": {
+    "message": "per l'email: immagini un po' meno nitide"
+  },
+  "pdfCannotShrink": {
+    "message": "ancora troppo pesante per molte email: più leggero diventerebbe difficile da leggere. Per mandarlo, meglio un servizio di invio file"
+  },
   "saveCancelled": {
     "message": "Salvataggio annullato"
   },
@@ -501,49 +528,37 @@
     "message": "Codice del colore: #rrggbb, oppure #rrggbbaa per aggiungere la trasparenza (le ultime due cifre)"
   },
   "printTitle": {
-    "message": "Stampa l'immagine (Ctrl+P)"
+    "message": "Stampa: l'immagine aperta, oppure, con la raccolta, scegli che cosa (Ctrl+P)"
   },
   "docButtonTitle": {
-    "message": "Attiva/Disattiva documento a più pagine: riunisci più immagini in un solo PDF"
+    "message": "Mostra o nascondi la raccolta: le immagini da salvare o stampare insieme"
   },
   "popupDocument": {
-    "message": "Apri il documento"
+    "message": "Apri la raccolta"
   },
   "docTitle": {
-    "message": "Documento"
+    "message": "Raccolta"
   },
   "docPagesOne": {
-    "message": "1 pagina"
+    "message": "1 immagine"
   },
   "docPagesMany": {
-    "message": "$1 pagine"
+    "message": "$1 immagini"
   },
   "docEmpty": {
-    "message": "Ancora nessuna pagina. Aggiungi l'immagine che hai nell'editor, oppure scegli o trascina qui delle immagini dal computer."
+    "message": "Ancora nessuna immagine. Aggiungi l'immagine che hai nell'editor, oppure scegli o trascina qui delle immagini dal computer."
   },
   "docAdd": {
     "message": "Aggiungi questa immagine"
   },
-  "docLayout": {
-    "message": "Misura delle pagine"
-  },
   "docOriginal": {
     "message": "Originale"
   },
-  "docLayoutTitle": {
-    "message": "Originale: ogni pagina è grande quanto la sua immagine. A4: le immagini si adattano al foglio e quelle lunghe proseguono sui fogli successivi"
-  },
-  "docSave": {
-    "message": "Salva PDF"
-  },
-  "docPrint": {
-    "message": "Stampa"
-  },
   "docClear": {
-    "message": "Svuota documento"
+    "message": "Svuota la raccolta"
   },
   "docClearAsk": {
-    "message": "Eliminare tutte le pagine del documento?"
+    "message": "Svuotare la raccolta?"
   },
   "docClearYes": {
     "message": "Sì, svuota"
@@ -551,32 +566,194 @@
   "docClearNo": {
     "message": "Annulla"
   },
+  "pdfWeight": {
+    "message": "Peso del PDF"
+  },
+  "pdfWeightTitle": {
+    "message": "Pieno: le immagini fedeli. Leggero: immagini in JPEG, il file pesa molto meno e il testo resta cercabile. Per email: leggero e, se serve, con meno pixel, per stare sotto i 10 MB"
+  },
+  "weightFull": {
+    "message": "Pieno"
+  },
+  "weightLight": {
+    "message": "Leggero"
+  },
+  "weightEmail": {
+    "message": "Per email"
+  },
+  "docSaveChanges": {
+    "message": "Salva le modifiche nell'immagine $1"
+  },
+  "docAddAsNew": {
+    "message": "come nuova"
+  },
+  "docAddAsNewTitle": {
+    "message": "Aggiungi l'immagine modificata in fondo alla raccolta, come immagine nuova: quella di prima resta com'era"
+  },
+  "docPrintChosen": {
+    "message": "Stampa le immagini scelte ($1)"
+  },
+  "docEditedTitle": {
+    "message": "Modifiche non ancora salvate nella raccolta"
+  },
+  "docClearUndone": {
+    "message": "Raccolta rimessa com'era"
+  },
+  "docClearedUndo": {
+    "message": "Raccolta svuotata · puoi annullare ancora per $1 s"
+  },
+  "docClearUndo": {
+    "message": "Annulla"
+  },
+  "docClearLosesEdits": {
+    "message": "Le modifiche non salvate si perdono."
+  },
+  "docClearWithCapture": {
+    "message": "Si eliminano tutte le $1 immagini, compresa la cattura aperta ($2 parti): l'editor resta vuoto."
+  },
+  "docClearOnlyOpen": {
+    "message": "Si elimina l'unica immagine della raccolta, che è quella aperta: l'editor resta vuoto."
+  },
+  "docClearWithOpen": {
+    "message": "Si eliminano tutte le $1 immagini, compresa quella aperta: l'editor resta vuoto."
+  },
+  "docClearKeepOne": {
+    "message": "Si elimina l'immagine della raccolta. L'immagine aperta resta nell'editor, e puoi ancora salvarla."
+  },
+  "docClearKeep": {
+    "message": "Si eliminano le $1 immagini della raccolta. L'immagine aperta resta nell'editor, e puoi ancora salvarla."
+  },
+  "docClearPlainOne": {
+    "message": "Si elimina l'immagine della raccolta."
+  },
+  "docClearPlain": {
+    "message": "Si eliminano le $1 immagini della raccolta."
+  },
   "docCloseTitle": {
-    "message": "Chiudi il pannello del documento"
+    "message": "Chiudi il pannello della raccolta"
   },
   "docRemoveTitle": {
-    "message": "Togli questa pagina"
+    "message": "Togli questa immagine"
   },
   "docDragTitle": {
-    "message": "Trascina su o giù per cambiare l'ordine; nell'area di lavoro, o con un doppio clic, per riaprire la pagina nell'editor"
+    "message": "Trascina su o giù per cambiare l'ordine; nell'area di lavoro, o con un doppio clic, per riaprire l'immagine nell'editor"
   },
   "docAdding": {
-    "message": "Aggiungo al documento…"
+    "message": "Aggiungo alla raccolta…"
   },
   "docAdded": {
-    "message": "Aggiunta al documento come pagina $1"
+    "message": "Aggiunta alla raccolta come immagine $1"
   },
-  "docUpdatePage": {
-    "message": "Aggiorna la pagina $1"
+  "docUnsavedBeforeOpen": {
+    "message": "Le modifiche a questa immagine non sono ancora al sicuro."
+  },
+  "docNotKeptBeforeOpen": {
+    "message": "Questa immagine non è ancora né nella raccolta né in un file."
+  },
+  "docThenOpen": {
+    "message": "$1 e apri"
+  },
+  "docAddAndOpen": {
+    "message": "Aggiungi alla raccolta e apri"
+  },
+  "docOpenDiscard": {
+    "message": "Apri senza salvare"
+  },
+  "docOpenCancel": {
+    "message": "Annulla"
   },
   "docPageUpdated": {
-    "message": "Pagina $1 aggiornata"
+    "message": "Immagine $1 aggiornata"
   },
   "docSaved": {
-    "message": "PDF salvato. Le pagine restano nel documento finché non lo svuoti."
+    "message": "PDF salvato. Le immagini restano nella raccolta finché non la svuoti."
+  },
+  "saveWholeCapture": {
+    "message": "Tutta la cattura · $1 parti"
+  },
+  "saveOpenPart": {
+    "message": "Solo la parte aperta · $1 di $2"
+  },
+  "saveThisImage": {
+    "message": "Questa immagine"
+  },
+  "saveWholeCollection": {
+    "message": "Tutta la raccolta · $1 immagini"
+  },
+  "saveWholeCollectionOne": {
+    "message": "Tutta la raccolta · 1 immagine"
+  },
+  "saveChooseImages": {
+    "message": "Scegli le immagini…"
+  },
+  "saveSize": {
+    "message": "Misura"
+  },
+  "resultFile": {
+    "message": "1 file $1, $2 × $3 pixel"
+  },
+  "resultFiles": {
+    "message": "$1 file $2, in una cartella"
+  },
+  "resultA4": {
+    "message": "un file $1 per ogni foglio A4, in una cartella"
+  },
+  "resultPdf": {
+    "message": "1 PDF"
+  },
+  "partOfCapture": {
+    "message": "Parte $1 di $2"
+  },
+  "docPartOf": {
+    "message": "parte $1/$2"
+  },
+  "docSavedCapture": {
+    "message": "PDF salvato: tutta la cattura, $1 parti."
+  },
+  "docFileName": {
+    "message": "raccolta"
+  },
+  "docSourceMissing": {
+    "message": "Il PDF di questa immagine non è più nell'archivio."
+  },
+  "docPreparing": {
+    "message": "Preparo il PDF: immagine $1 di $2…"
+  },
+  "docPreparingEta": {
+    "message": "Preparo il PDF: immagine $1 di $2 · circa $3…"
+  },
+  "docSaveStopped": {
+    "message": "Fermato: nessun file salvato."
+  },
+  "docPageStuck": {
+    "message": "L'immagine $1 della raccolta non si riesce a preparare: il PDF non è stato salvato."
+  },
+  "docSavingImages": {
+    "message": "Salvo le immagini: $1 di $2…"
+  },
+  "docImagesSaved": {
+    "message": "Immagini salvate: $1, nella cartella $2"
+  },
+  "docImagesStopped": {
+    "message": "Fermato: $1 immagini salvate nella cartella $2"
+  },
+  "docChooseHint": {
+    "message": "Spunta le immagini da salvare in un PDF. Le altre restano nella raccolta."
+  },
+  "docSaveChosen": {
+    "message": "Salva le immagini scelte ($1)"
+  },
+  "docChooseCancel": {
+    "message": "Annulla"
+  },
+  "docPickTitle": {
+    "message": "Clic per scegliere o togliere questa immagine"
+  },
+  "docSavedChosen": {
+    "message": "PDF salvato con le immagini scelte ($1). La raccolta resta com'era."
   },
   "docCleared": {
-    "message": "Documento svuotato"
+    "message": "Raccolta svuotata"
   },
   "printing": {
     "message": "Preparo la stampa…"
@@ -585,10 +762,10 @@
     "message": "Aggiungi dal computer…"
   },
   "docAddFilesTitle": {
-    "message": "Scegli una o più immagini già salvate: diventano pagine del documento, nello stesso ordine. Un PDF si apre a parte, per sceglierne le pagine. Puoi anche trascinarli su questo pannello"
+    "message": "Scegli una o più immagini già salvate: entrano nella raccolta, nello stesso ordine. Un PDF si apre a parte, per sceglierne le pagine. Puoi anche trascinarli su questo pannello"
   },
   "docFilesAdded": {
-    "message": "Immagini aggiunte al documento: $1"
+    "message": "Immagini aggiunte alla raccolta: $1"
   },
   "docFilesSkipped": {
     "message": "file non leggibili come immagine: $1"
@@ -600,7 +777,7 @@
     "message": "Come Picantex apre i PDF"
   },
   "pdfNotice": {
-    "message": "Per leggere i PDF, Picantex usa PDF.js di Mozilla, il lettore di Firefox: è l'unico componente che non abbiamo scritto noi. Lavora sul tuo computer, in uno spazio chiuso: vede solo il PDF che apri, non le tue catture né i tuoi documenti, e non può collegarsi a internet. Entra in funzione solo quando apri un PDF."
+    "message": "Per leggere i PDF, Picantex usa PDF.js di Mozilla, il lettore di Firefox: è l'unico componente che non abbiamo scritto noi. Lavora sul tuo computer, in uno spazio chiuso: vede solo il PDF che apri, non le tue catture né la tua raccolta, e non può collegarsi a internet. Entra in funzione solo quando apri un PDF."
   },
   "pdfNoticeOk": {
     "message": "Ho capito"
@@ -650,23 +827,44 @@
   "pdfOpenEditor": {
     "message": "Apri nell'editor"
   },
-  "pdfOpenEditorTitle": {
-    "message": "Ogni pagina scelta si apre nell'editor, in una scheda sua, con il testo da copiare (al massimo 10)"
+  "pdfOpenOne": {
+    "message": "Apri la pagina"
   },
-  "pdfTooMany": {
-    "message": "Nell'editor si aprono al massimo 10 pagine alla volta: per tutte le altre c'è il documento"
+  "pdfOpenMany": {
+    "message": "Apri $1 pagine"
+  },
+  "pdfOpenEditorTitle": {
+    "message": "Una pagina si apre nell'editor; più pagine vanno nella raccolta e l'editor si apre sulla prima. Con il testo da copiare."
   },
   "pdfAddDocument": {
-    "message": "Aggiungi al documento"
+    "message": "Aggiungi alla raccolta"
   },
   "pdfAddDocumentTitle": {
-    "message": "Le pagine scelte vanno nel documento a più pagine, con il loro testo"
+    "message": "Le pagine scelte vanno nella raccolta, con il loro testo"
   },
   "pdfPreparing": {
     "message": "Preparo le pagine: $1 di $2…"
   },
+  "pdfStop": {
+    "message": "Ferma"
+  },
+  "pdfPreparingEta": {
+    "message": "Preparo le pagine: $1 di $2 · circa $3…"
+  },
+  "pdfPageStuck": {
+    "message": "La pagina $1 non si riesce a preparare: mi sono fermato. Le pagine già pronte non vanno perse."
+  },
   "pdfAddedDocument": {
-    "message": "Pagine aggiunte al documento: $1"
+    "message": "Pagine aggiunte alla raccolta: $1"
+  },
+  "pdfPagesInDocument": {
+    "message": "Pagine del PDF nella raccolta: $1. Doppio clic su un'immagine per aprirla e modificarla."
+  },
+  "pdfDocumentBeside": {
+    "message": "La raccolta è nella scheda accanto"
+  },
+  "pdfGoToDocument": {
+    "message": "Passa alla raccolta"
   },
   "pdfPageTitle": {
     "message": "$1 – pagina $2"
@@ -825,7 +1023,7 @@
     "message": "Note esportate. Puoi esportarle tutte le volte che vuoi."
   },
   "longCaptureParts": {
-    "message": "Pagina molto lunga: catturata in $1 parti, già nel documento."
+    "message": "Pagina molto lunga: catturata in $1 parti, già nella raccolta."
   },
   "longSaveNow": {
     "message": "Salva subito tutto in PDF"
@@ -849,10 +1047,10 @@
     "message": "Non trovo più la pagina com'era: riaprila e cattura di nuovo."
   },
   "resumedParts": {
-    "message": "Ripresa: altre $1 parti aggiunte al documento."
+    "message": "Ripresa: altre $1 parti aggiunte alla raccolta."
   },
   "resumedPartsOne": {
-    "message": "Ripresa: un'altra parte aggiunta al documento."
+    "message": "Ripresa: un'altra parte aggiunta alla raccolta."
   },
   "canvasLost": {
     "message": "Chrome ha liberato la memoria grafica: sto ridisegnando l'immagine…"
@@ -867,7 +1065,7 @@
     "message": "La pagina si è ricaricata o ha cambiato indirizzo durante la cattura: qui c'è la parte catturata fino a quel momento."
   },
   "noteAccessLostResume": {
-    "message": "La pagina si è ricaricata o ha cambiato indirizzo durante la cattura: le parti catturate fino a quel momento sono nel documento. Per continuare da dove si è fermata, torna sulla pagina e clicca l'icona di Picantex: troverai «Continua da qui»."
+    "message": "La pagina si è ricaricata o ha cambiato indirizzo durante la cattura: le parti catturate fino a quel momento sono nella raccolta. Per continuare da dove si è fermata, torna sulla pagina e clicca l'icona di Picantex: troverai «Continua da qui»."
   },
   "errorAccessLost": {
     "message": "La pagina si è ricaricata o ha cambiato indirizzo subito dopo il clic, e Chrome non ha lasciato continuare Picantex. Torna sulla pagina e clicca di nuovo l'icona di Picantex."
@@ -879,13 +1077,13 @@
     "message": "Riprende la pagina intera dal punto in cui si era fermata"
   },
   "errorResumeShorter": {
-    "message": "la pagina, ricaricata, è più corta del punto in cui ci eravamo fermati: forse i contenuti caricati con «Mostra altri» o scorrendo sono spariti. Caricali di nuovo fino a quel punto e premi ancora «Continua da qui» dall'icona di Picantex, oppure avvia una nuova cattura. Le parti già fatte restano nel documento."
+    "message": "la pagina, ricaricata, è più corta del punto in cui ci eravamo fermati: forse i contenuti caricati con «Mostra altri» o scorrendo sono spariti. Caricali di nuovo fino a quel punto e premi ancora «Continua da qui» dall'icona di Picantex, oppure avvia una nuova cattura. Le parti già fatte restano nella raccolta."
   },
   "resumeSkip": {
     "message": "Non continuare"
   },
   "resumeSkipTitle": {
-    "message": "Le parti già catturate restano nel documento"
+    "message": "Le parti già catturate restano nella raccolta"
   },
   "popupTabs": {
     "message": "Cattura le $1 schede selezionate"
@@ -924,7 +1122,7 @@
     "message": "Strumenti di verifica spenti: i file avranno come nome solo un numero, senza il sito."
   },
   "batchToDocument": {
-    "message": "Metti tutto nel documento"
+    "message": "Metti tutto nella raccolta"
   },
   "batchToFiles": {
     "message": "Salva tutto come file"
@@ -936,7 +1134,7 @@
     "message": "Cattura fermata a metà: c’è la parte fatta fin lì."
   },
   "batchLong": {
-    "message": "Pagina lunga: è già nel documento, in $1 parti."
+    "message": "Pagina lunga: è già nella raccolta, in $1 parti."
   },
   "batchSkipBlocked": {
     "message": "Questa pagina non si lascia catturare per intero."
@@ -954,7 +1152,7 @@
     "message": "Preparo $1 di $2…"
   },
   "batchAddedToDocument": {
-    "message": "Aggiunte $1 pagine in fondo al documento: lo trovi nell'editor."
+    "message": "Aggiunte $1 immagini in fondo alla raccolta: la trovi nell'editor."
   },
   "batchSavedFiles": {
     "message": "Salvati $1 file nella cartella dei download, in $2."
@@ -978,37 +1176,37 @@
     "message": "Questo riepilogo non è più disponibile: dura finché Chrome resta aperto."
   },
   "docHadPages": {
-    "message": "Il documento aveva già $1 pagine: le nuove sono in fondo. Puoi gestirle tutte nella barra laterale oppure puoi tenere solo le pagine nuove."
+    "message": "La raccolta aveva già $1 immagini: le nuove sono in fondo."
   },
   "docHadPagesOne": {
-    "message": "Il documento aveva già una pagina: le nuove sono in fondo. Puoi gestirle tutte nella barra laterale oppure puoi tenere solo le pagine nuove."
+    "message": "La raccolta aveva già un'immagine: le nuove sono in fondo."
   },
   "docHadPagesEditor": {
-    "message": "Il documento aveva già $1 pagine: le nuove sono in fondo. Puoi gestirle tutte nella barra laterale dell'editor oppure puoi tenere solo le pagine nuove."
+    "message": "La raccolta aveva già $1 immagini: le nuove sono in fondo. Puoi gestirle tutte nella barra laterale dell'editor oppure puoi tenere solo le immagini nuove."
   },
   "docHadPagesOneEditor": {
-    "message": "Il documento aveva già una pagina: le nuove sono in fondo. Puoi gestirle tutte nella barra laterale dell'editor oppure puoi tenere solo le pagine nuove."
+    "message": "La raccolta aveva già un'immagine: le nuove sono in fondo. Puoi gestirle tutte nella barra laterale dell'editor oppure puoi tenere solo le immagini nuove."
   },
   "keepOnlyNew": {
     "message": "Tieni solo queste"
   },
   "keepOnlyAsk": {
-    "message": "Tolgo dal documento le $1 pagine che c'erano prima? Non si possono recuperare."
+    "message": "Tolgo dalla raccolta le $1 immagini che c'erano prima? Non si possono recuperare."
   },
   "keepOnlyAskOne": {
-    "message": "Tolgo dal documento la pagina che c'era prima? Non si può recuperare."
+    "message": "Tolgo dalla raccolta l'immagine che c'era prima? Non si può recuperare."
   },
   "keepOnlyYes": {
     "message": "Sì, togli"
   },
   "keptOnlyNew": {
-    "message": "Fatto: nel documento restano solo le pagine nuove."
+    "message": "Fatto: nella raccolta restano solo le immagini nuove."
   },
   "newsTitle": {
     "message": "Novità della $1:"
   },
   "newsText": {
-    "message": "puoi catturare più schede insieme. Selezionale con Ctrl+clic sulle linguette, poi apri questo menu."
+    "message": "i PDF di centinaia di pagine entrano nella raccolta in un attimo, e «Salva» ti dice sempre che cosa esce: un PDF, le immagini o i fogli A4."
   },
   "newsAll": {
     "message": "Tutte le novità"
@@ -1017,6 +1215,51 @@
     "message": "Chiudi"
   },
   "batchAddedHere": {
-    "message": "Aggiunte $1 pagine in fondo al documento."
+    "message": "Aggiunte $1 immagini in fondo alla raccolta."
+  },
+  "progressBatch": {
+    "message": "Più schede: $1 di $2"
+  },
+  "progressFull": {
+    "message": "Pagina intera"
+  },
+  "popupStopBatch": {
+    "message": "Ferma la serie: le schede già catturate restano nel riepilogo."
+  },
+  "captureWindowTitle": {
+    "message": "Picantex sta catturando"
+  },
+  "captureWindowText": {
+    "message": "Qui Picantex cattura le schede selezionate, una alla volta. Non chiudere questa finestra: alla fine le schede tornano al loro posto e la finestra si chiude da sola."
+  },
+  "popupWorkWhile": {
+    "message": "Continua a lavorare mentre cattura"
+  },
+  "popupWorkWhileTitle": {
+    "message": "Le schede vengono catturate in una finestra a parte: intanto puoi usare la tua"
+  },
+  "hintWorkWhile": {
+    "message": "Picantex sposta ogni scheda in una finestra di cattura, un po' sfasata dietro la tua, la cattura e la rimette al suo posto. Intanto puoi usare la tua finestra e cambiare scheda. Non chiudere la finestra di cattura: si chiude da sola alla fine."
+  },
+  "ratingTitle": {
+    "message": "Ti piace Picantex?"
+  },
+  "ratingText": {
+    "message": "Una valutazione sul Chrome Web Store ci aiuta tantissimo a farlo conoscere. Ci vuole un minuto, ed è gratis come Picantex."
+  },
+  "ratingYes": {
+    "message": "Valuta Picantex"
+  },
+  "ratingLater": {
+    "message": "Non ora"
+  },
+  "ratingProblem": {
+    "message": "Qualcosa non va? Scrivici"
+  },
+  "ratingNever": {
+    "message": "Non chiedermelo più"
+  },
+  "ratingStar": {
+    "message": "Ti piace Picantex? Una valutazione sul Chrome Web Store ci aiuta a farlo conoscere: cliccami per lasciarne una. Se invece qualcosa non va, da qui puoi anche scriverci."
   }
 }

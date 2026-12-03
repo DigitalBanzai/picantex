@@ -37,7 +37,9 @@ async function open({ data, password }) {
 }
 
 // Disegna una pagina. scale: pixel per punto tipografico. text: anche il testo, parola per parola.
-async function render({ page: number, scale, text, type = 'image/png' }) {
+// bitmap: restituisce l'immagine pronta da disegnare, senza comprimerla (più veloce per chi la usa subito)
+async function render({ page: number, scale, text, type = 'image/png', bitmap = false }) {
+  if (!doc) throw new Error('reader');
   const page = await doc.getPage(number);
   const natural = page.getViewport({ scale: 1 });
   const fit = Math.min(scale, Math.sqrt(MAX_PIXELS / (natural.width * natural.height)));
@@ -51,9 +53,10 @@ async function render({ page: number, scale, text, type = 'image/png' }) {
   // in una pagina nascosta (o in una scheda in secondo piano) non arrivano mai. Così la pagina esce
   // anche com'è sulla carta, moduli compresi.
   await page.render({ canvas, viewport, background: '#ffffff', intent: 'print' }).promise;
-  const blob = await canvas.convertToBlob(type === 'image/jpeg' ? { type, quality: 0.85 } : { type });
   const words = text ? wordsOf((await page.getTextContent()).items, viewport) : [];
   page.cleanup();
+  if (bitmap) return { bitmap: canvas.transferToImageBitmap(), width: canvas.width, height: canvas.height, scale: fit, words };
+  const blob = await canvas.convertToBlob(type === 'image/jpeg' ? { type, quality: 0.85 } : { type });
   return { blob, width: canvas.width, height: canvas.height, scale: fit, words };
 }
 
@@ -107,7 +110,9 @@ window.addEventListener('message', (event) => {
   if (typeof id !== 'number' || !work) return;
   queue = queue.then(async () => {
     try {
-      reply({ id, result: await work(request) });
+      const result = await work(request);
+      // Un'immagine pronta si passa senza copiarla
+      reply({ id, result }, result?.bitmap ? [result.bitmap] : []);
     } catch (error) {
       reply({ id, error: error?.name === 'PasswordException' ? `password:${error.code}` : String(error?.message || error) });
     }

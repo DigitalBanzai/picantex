@@ -27,7 +27,12 @@ const tabsButton = document.querySelector('#tabs-capture');
 if (selectedTabs.length > 1) {
   tabsButton.querySelector('b').textContent = t('popupTabs', String(selectedTabs.length));
   tabsButton.hidden = false;
+  document.querySelector('#work-while-row').hidden = false;
 }
+// «Continua a lavorare mentre cattura»: la serie usa una finestra di cattura tutta sua (spento di serie)
+const workWhile = document.querySelector('#work-while');
+workWhile.addEventListener('change', () => chrome.storage.local.set({ workWhileCapturing: workWhile.checked }));
+workWhile.checked = (await chrome.storage.local.get('workWhileCapturing')).workWhileCapturing === true;
 tabsButton.addEventListener('click', async () => {
   const ids = selectedTabs.map((tab) => tab.id);
   if (await chrome.permissions.contains({ origins: ['<all_urls>'] })) {
@@ -58,7 +63,7 @@ for (const button of document.querySelectorAll('[data-tab-file]')) {
 // Interruttore dei riquadri che scorrono: resta salvato e vale per le catture da qui in avanti
 const panels = document.querySelector('#panels');
 panels.addEventListener('change', () => chrome.storage.local.set({ panels: panels.checked }));
-panels.checked = (await chrome.storage.local.get('panels')).panels === true;
+panels.checked = (await chrome.storage.local.get('panels')).panels !== false; // acceso di serie (1.10)
 
 const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
 
@@ -166,6 +171,38 @@ if (running) {
   document.querySelector('#stop').hidden = false;
   document.querySelector('#stop-note').textContent = t(running === 'full' ? 'popupStopFull' : 'popupStopDelayed');
 }
+// Avanzamento: la pagina intera di questa scheda, oppure la serie di schede (anche da un'altra scheda: la serie
+// lavora nella sua finestra di cattura). Si aggiorna finché il menu resta aperto.
+let batchTab = null;
+async function showProgress() {
+  const state = await chrome.runtime.sendMessage({ type: 'capture-progress', tabId: current.id }).catch(() => null);
+  const box = document.querySelector('#progress');
+  const [head, value] = document.querySelectorAll('#progress-head span');
+  if (state?.batch) {
+    batchTab = state.batch.tabId;
+    const { index, total, percent } = state.batch;
+    head.textContent = t('progressBatch', String(Math.min(index + 1, total)), String(total));
+    value.textContent = `${Math.floor(((index + percent) / total) * 100)}%`;
+    document.querySelector('#progress-title').textContent = state.batch.title;
+    document.querySelector('#progress .bar i').style.width = `${((index + percent) / total) * 100}%`;
+    document.body.classList.add('capturing');
+    document.querySelector('#stop').hidden = false;
+    document.querySelector('#stop-note').textContent = t('popupStopBatch');
+  } else if (state?.mode === 'full' && state.percent !== null) {
+    head.textContent = t('progressFull');
+    value.textContent = `${Math.floor(state.percent * 100)}%`;
+    document.querySelector('#progress-title').textContent = current.title || '';
+    document.querySelector('#progress .bar i').style.width = `${state.percent * 100}%`;
+  } else {
+    box.hidden = true;
+    return false;
+  }
+  box.hidden = false;
+  return true;
+}
+if (await showProgress()) {
+  const timer = setInterval(async () => { if (!(await showProgress())) { clearInterval(timer); window.close(); } }, 500);
+}
 // Una pagina intera rimasta a metà perché la pagina si è ricaricata durante la cattura: Chrome aveva tolto
 // l'accesso a Picantex, e lo ridà con questo clic sull'icona. Si riprende dal punto in cui si era fermata.
 const resumeKey = `resume:${current.id}`;
@@ -187,7 +224,8 @@ if (pending && pending.url === current.url && !running && scriptable) {
   });
 }
 document.querySelector('#stop').addEventListener('click', async () => {
-  await chrome.runtime.sendMessage({ type: 'stop-capture', tabId: current.id });
+  // Durante una serie si ferma la scheda che si sta catturando, ovunque sia (e con lei la serie)
+  await chrome.runtime.sendMessage({ type: 'stop-capture', tabId: batchTab ?? current.id });
   window.close();
 });
 const kind = await tabFileType(current);
@@ -227,3 +265,16 @@ document.querySelector('#help-link').addEventListener('click', async () => {
 const pageCount = await countPages();
 document.querySelector('#pages').textContent = pageCount;
 document.querySelector('#pages').hidden = pageCount === 0;
+
+// La raccolta non è vuota: il riquadro lo dice prima di catturare, perché le catture lunghe e le pagine dei PDF vi si
+// aggiungono in fondo. «Svuota…» apre la raccolta con la domanda già pronta (lì c'è anche «Annulla» per 15 secondi).
+if (pageCount > 0) {
+  document.querySelector('#collection-text').textContent = pageCount === 1 ? t('popupCollectionOne') : t('popupCollection', pageCount);
+  document.querySelector('#collection').hidden = false;
+}
+for (const [id, hash] of [['#collection-open', 'document'], ['#collection-clear', 'clear']]) {
+  document.querySelector(id).addEventListener('click', async () => {
+    await chrome.tabs.create({ url: `editor.html#${hash}` });
+    window.close();
+  });
+}

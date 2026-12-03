@@ -3,23 +3,16 @@
 // pdf-sandbox.html: questa pagina gli manda il file e ne riceve soltanto immagini e parole, che
 // controlla prima di usarle.
 import { loadLanguage, localizePage, t } from './i18n.js';
-import { POINTS_PER_CSS_PIXEL } from './pdf.js';
-import { loadCapture, purgeOldCaptures, saveCapture, savePage } from './store.js';
+import { createReader, pageSize, timeLeft } from './pdf-reader.js';
+import { countPages, loadCapture, purgeOldCaptures, saveCapture, savePage, savePages, saveSource } from './store.js';
 import { fetchFromTab, isLocalFile } from './tab-file.js';
 const $ = (selector) => document.querySelector(selector);
-const reader = $('#reader');
+// Il lettore dei PDF (vedi pdf-reader.js): più pagine isolate che disegnano insieme
+const pdf = createReader();
 const pageList = $('#pages');
 const fileInput = $('#file');
 
-// Le pagine escono a due pixel per pixel CSS, come una cattura su uno schermo ad alta densità:
-// un foglio A4 diventa un'immagine di 1588 × 2246 pixel
-const UNIT = 2;
 const THUMB_WIDTH = 170; // pixel CSS
-const MAX_EDITOR_TABS = 10;
-// Limiti per ciò che arriva dalla pagina isolata
-const MAX_PAGES = 5000;
-const MAX_WORDS = 100000;
-const MAX_WORD = 500;
 
 const state = {
   name: '',
@@ -28,14 +21,26 @@ const state = {
   chosen: new Set(),  // numeri delle pagine scelte
   anchor: null,       // ultima pagina cliccata, per scegliere un intervallo con Maiusc
   busy: false,
+  stop: false,        // «Ferma» premuto durante la preparazione delle pagine
+  password: undefined, // quella con cui il PDF si è aperto, per riaprirlo se la pagina isolata va riavviata
 };
 
 // --- Avvisi ---
 
 let toastTimer;
 // action: { label, run } per un pulsante nell'avviso
+// Con lo stesso action dell'avviso già aperto (avanzamento con «Ferma») cambia solo il testo: il pulsante resta lo
+// stesso, altrimenti un clic cadrebbe a metà fra due pulsanti e Chrome non lo conterebbe
+let toastAction = null;
 function toast(text, duration = 3500, action = null) {
   const el = $('#toast');
+  if (action && action === toastAction && !el.hidden && el.firstChild?.nodeType === Node.TEXT_NODE) {
+    el.firstChild.textContent = text;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, duration);
+    return;
+  }
+  toastAction = action;
   el.replaceChildren(text);
   if (action) {
     const button = document.createElement('button');
@@ -47,52 +52,6 @@ function toast(text, duration = 3500, action = null) {
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, duration);
-}
-
-// --- Colloquio con la pagina isolata ---
-
-let nextId = 1;
-const waiting = new Map();
-let markReady;
-const readerReady = new Promise((resolve) => { markReady = resolve; });
-
-window.addEventListener('message', (event) => {
-  if (event.source !== reader.contentWindow) return;
-  const data = event.data || {};
-  if (data.ready) return markReady();
-  const pending = waiting.get(data.id);
-  if (!pending) return;
-  waiting.delete(data.id);
-  if (data.error !== undefined) pending.reject(new Error(String(data.error)));
-  else pending.resolve(data.result);
-});
-
-// La pagina isolata annuncia di essere pronta appena parte; se fosse partita prima di questa, glielo si chiede
-const ping = () => reader.contentWindow?.postMessage({ ping: true }, '*');
-reader.addEventListener('load', ping);
-ping();
-
-async function ask(action, request, transfer = []) {
-  await readerReady;
-  const id = nextId++;
-  return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve, reject });
-    reader.contentWindow.postMessage({ id, action, ...request }, '*', transfer);
-  });
-}
-
-// Ciò che torna dalla pagina isolata si controlla campo per campo: un PDF costruito ad arte non
-// deve poter far arrivare qui altro che un'immagine e delle parole
-function cleanPage(result) {
-  const number = (value) => typeof value === 'number' && Number.isFinite(value);
-  const ok = result && result.blob instanceof Blob && /^image\/(png|jpeg)$/.test(result.blob.type)
-    && number(result.width) && number(result.height) && number(result.scale) && result.scale > 0;
-  if (!ok) throw new Error('reader');
-  const words = (Array.isArray(result.words) ? result.words.slice(0, MAX_WORDS) : [])
-    .filter((word) => word && typeof word.t === 'string' && word.t.length <= MAX_WORD
-      && typeof word.s === 'string' && /^[ \n]{0,2}$/.test(word.s) && ['x', 'y', 'w', 'h'].every((key) => number(word[key])))
-    .map(({ t: text, s, x, y, w, h }) => ({ t: text, s, x, y, w, h }));
-  return { blob: result.blob, width: result.width, height: result.height, unit: result.scale * POINTS_PER_CSS_PIXEL, words };
 }
 
 // --- Apertura ---
@@ -138,6 +97,7 @@ async function openImageInEditor(blob, name) {
 async function openFile(blob, name) {
   if (isImageFile(blob, name)) return openImageInEditor(blob, name);
   state.blob = blob;
+  state.source = null;
   state.name = name || 'PDF';
   state.chosen.clear();
   state.sizes = [];
@@ -151,10 +111,9 @@ async function openFile(blob, name) {
 async function readPdf(password) {
   toast(t('pdfLoading'), 120000);
   try {
-    const data = await state.blob.arrayBuffer();
-    const result = await ask('open', { data, password }, [data]);
-    const sizes = Array.isArray(result?.sizes) ? result.sizes.slice(0, MAX_PAGES) : [];
-    state.sizes = sizes.map(({ width, height }) => ({ width: Number(width) || 595, height: Number(height) || 842 }));
+    const result = await pdf.open(state.blob, password);
+    state.password = password;
+    state.sizes = result.sizes;
     $('#password').hidden = true;
     $('#toast').hidden = true;
     drawPages();
@@ -217,7 +176,7 @@ async function drawThumb(item) {
   const number = Number(item.dataset.page);
   const scale = (THUMB_WIDTH * (window.devicePixelRatio || 1)) / state.sizes[number - 1].width;
   try {
-    const { blob } = cleanPage(await ask('render', { page: number, scale, text: false, type: 'image/jpeg' }));
+    const { blob } = await pdf.render(number, { scale, type: 'image/jpeg' });
     const image = new Image();
     image.alt = '';
     image.src = URL.createObjectURL(blob);
@@ -239,9 +198,10 @@ function updateChoice() {
     const button = $(`[data-action="${action}"]`);
     if (button) button.disabled = !chosen || state.busy;
   }
+  // Il nome del pulsante dice che cosa si apre: «Apri la pagina», «Apri 7 pagine»
   const editor = $('[data-action="editor"]');
-  if (chosen > MAX_EDITOR_TABS) editor.disabled = true;
-  editor.title = t(chosen > MAX_EDITOR_TABS ? 'pdfTooMany' : 'pdfOpenEditorTitle');
+  editor.textContent = chosen > 1 ? t('pdfOpenMany', chosen) : chosen === 1 ? t('pdfOpenOne') : t('pdfOpenEditor');
+  editor.title = t('pdfOpenEditorTitle');
 }
 
 // Clic: sceglie o lascia una pagina; con Maiusc tutte quelle fino all'ultima cliccata
@@ -272,25 +232,73 @@ pageList.addEventListener('dblclick', (e) => {
 
 // --- Dove vanno le pagine ---
 
+// Dopo «Aggiungi al documento» il documento si apre in una scheda accanto, senza portarci lì: si resta sul PDF a
+// scegliere. Una scheda sola: se il documento è già aperto, quella scheda si aggiorna da sola (BroadcastChannel)
+// e non se ne apre un'altra. Restituisce la scheda.
+const DOCUMENT_URL = chrome.runtime.getURL('editor.html#document');
+async function documentBeside() {
+  // Le pagine di Picantex aperte nelle schede: le vede senza permessi in più
+  const contexts = await chrome.runtime.getContexts({ contextTypes: ['TAB'] }).catch(() => []);
+  const open = contexts.find((context) => context.documentUrl === DOCUMENT_URL && context.tabId >= 0);
+  if (open) return chrome.tabs.get(open.tabId);
+  const here = await chrome.tabs.getCurrent();
+  return chrome.tabs.create({ url: DOCUMENT_URL, index: here.index + 1, openerTabId: here.id, active: false });
+}
+
+// L'avviso dopo l'aggiunta: quante pagine, dov'è il documento e «Passa al documento»
+async function addedToDocument(count) {
+  const tab = await documentBeside();
+  toast(`${t('pdfAddedDocument', count)}. ${t('pdfDocumentBeside')}`, 10000, {
+    label: t('pdfGoToDocument'),
+    run: async () => {
+      // Chiusa nel frattempo: si riapre, questa volta davanti
+      const still = await chrome.tabs.get(tab.id).catch(() => null);
+      if (still) {
+        await chrome.tabs.update(still.id, { active: true });
+        chrome.windows.update(still.windowId, { focused: true }).catch(() => {});
+      } else {
+        chrome.tabs.create({ url: DOCUMENT_URL });
+      }
+    },
+  });
+}
+
 const chosenPages = () => [...state.chosen].sort((a, b) => a - b);
 const pageTitle = (number) => t('pdfPageTitle', state.name.replace(/\.pdf$/i, ''), number);
 
+
 // Disegna le pagine scelte, a grandezza piena e con il testo, una alla volta; each(page, number, index).
-// Restituisce false se qualcosa è andato storto (l'avviso lo dice già).
-async function eachChosen(each) {
+// L'avviso dice a che punto è (e, con molte pagine, quanto manca) e ha «Ferma»: ciò che è già fatto resta.
+// Una pagina che non è pronta entro 30 secondi (vedi pdf-reader.js) ferma tutto con una spiegazione.
+// Restituisce false se qualcosa è andato storto (l'avviso lo dice già), true se è finita o è stata fermata.
+// progress(numero, totale): il testo dell'avviso durante il lavoro (di serie «Preparo le pagine: 3 di 40»)
+async function eachChosen(each, progress = (n, total) => t('pdfPreparing', n, total)) {
   if (state.busy) return false;
   state.busy = true;
+  state.stop = false;
   updateChoice();
   const numbers = chosenPages();
+  const started = Date.now();
+  const stop = { label: t('pdfStop'), run: () => { state.stop = true; } };
+  let current = null;
   try {
     for (const [index, number] of numbers.entries()) {
-      toast(t('pdfPreparing', index + 1, numbers.length), 120000);
-      const scale = UNIT / POINTS_PER_CSS_PIXEL;
-      await each(cleanPage(await ask('render', { page: number, scale, text: true })), number, index);
+      if (state.stop) break;
+      current = number;
+      const left = numbers.length - index;
+      const eta = index >= 8 && numbers.length > 10 ? timeLeft(((Date.now() - started) / index) * left) : '';
+      toast(eta ? t('pdfPreparingEta', index + 1, numbers.length, eta) : progress(index + 1, numbers.length), 60000, stop);
+      await each(await pdf.render(number, { text: true }), number, index);
     }
   } catch (error) {
     console.error(error);
-    toast(t('errorFailed', error.message), 7000);
+    if (error.message === 'stuck') {
+      toast(t('pdfPageStuck', current), 12000);
+      // Il lettore riparte da solo: le miniature rimaste a metà si ridisegnano quando tornano sullo schermo
+      setTimeout(() => { for (const item of pageList.children) if (!item.querySelector('img')) thumbs.observe(item); }, 1000);
+    } else {
+      toast(t('errorFailed', error.message), 7000);
+    }
     return false;
   } finally {
     state.busy = false;
@@ -300,19 +308,51 @@ async function eachChosen(each) {
 }
 
 // Ogni pagina si apre nell'editor in una scheda sua, come una cattura: con il testo da copiare
+// «Apri nell'editor». Una pagina si apre nell'editor, da sola. Più pagine vanno nel documento e l'editor si apre
+// sulla prima, con il pannello del documento accanto: le altre sono lì, a un doppio clic (Radu, 30/11: più semplice
+// per chi lavora, e molto più leggero di una scheda per pagina). L'editor lo dice appena si apre.
 async function openInEditor() {
-  if (state.chosen.size > MAX_EDITOR_TABS) return toast(t('pdfTooMany'), 6000);
+  const numbers = chosenPages();
+  if (!numbers.length || state.busy) return;
   await purgeOldCaptures();
   const tab = await chrome.tabs.getCurrent();
-  const done = await eachChosen(async (page, number, index) => {
+  if (numbers.length === 1) {
+    const done = await eachChosen(async (page, number) => {
+      const id = crypto.randomUUID();
+      await saveCapture({
+        id, created: Date.now(), mode: 'image', title: pageTitle(number), url: '', dpr: page.unit,
+        frames: [{ blob: page.blob, y: 0 }], text: { scale: 1, words: page.words },
+      });
+      await chrome.tabs.create({ url: `editor.html?id=${id}`, index: tab.index + 1, openerTabId: tab.id, active: true });
+    });
+    if (done) $('#toast').hidden = true;
+    return;
+  }
+  const before = await countPages().catch(() => 0);
+  const added = await putInDocument(numbers);
+  if (!added) return;
+  // La prima pagina, disegnata per l'editor: «Aggiorna la pagina» la rimette al suo posto nel documento
+  state.busy = true;
+  updateChoice();
+  try {
+    toast(t('preparing'), 60000);
+    const first = added[0];
+    const page = first.blob ? first : await pdf.render(first.number, { text: true });
     const id = crypto.randomUUID();
     await saveCapture({
-      id, created: Date.now(), mode: 'image', title: pageTitle(number), url: '', dpr: page.unit,
-      frames: [{ blob: page.blob, y: 0 }], text: { scale: 1, words: page.words },
+      id, created: Date.now(), mode: 'image', title: pageTitle(first.number), url: '', dpr: page.unit,
+      frames: [{ blob: page.blob, y: 0 }], text: { scale: 1, words: page.words }, docPage: first.id,
+      pdfPages: { count: added.length, before, ids: added.map((one) => one.id) },
     });
-    await chrome.tabs.create({ url: `editor.html?id=${id}`, index: tab.index + 1 + index, openerTabId: tab.id, active: index === 0 });
-  });
-  if (done) $('#toast').hidden = true;
+    $('#toast').hidden = true;
+    await chrome.tabs.create({ url: `editor.html?id=${id}#document`, index: tab.index + 1, openerTabId: tab.id, active: true });
+  } catch (error) {
+    console.error(error);
+    toast(error.message === 'stuck' ? t('pdfPageStuck', added[0].number) : t('errorFailed', error.message), 10000);
+  } finally {
+    state.busy = false;
+    updateChoice();
+  }
 }
 
 // Miniatura per il pannello del documento: la parte alta della pagina, rimpicciolita (come in document.js)
@@ -329,23 +369,48 @@ async function thumbnailOf(blob) {
   return canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
 }
 
+// Nel documento le pagine vanno «leggere» (1.10): il PDF una volta sola e, per ogni pagina, il suo numero e la sua
+// misura. Si disegnano solo quando servono (miniatura nel pannello, editor, salvataggio, stampa): così anche
+// centinaia di pagine entrano in un attimo, e in incognito non riempiono la memoria. Un PDF protetto da password
+// no: la password non si conserva, e le sue pagine si disegnano subito, come prima.
 async function addToDocument() {
-  let added = 0;
+  const added = await putInDocument(chosenPages());
+  if (added) await addedToDocument(added.length);
+}
+
+// Mette nel documento le pagine indicate, leggere (vedi sopra) o, per i PDF protetti, già disegnate. Restituisce le
+// pagine aggiunte ({ id, number } e, se disegnate, anche blob, unit e words), oppure null se non è andata.
+async function putInDocument(numbers) {
+  if (state.busy || !numbers.length) return null;
+  if (state.password !== undefined) return putRenderedPages(numbers);
+  // Lo stesso PDF aggiunto più volte resta nell'archivio una volta sola
+  const source = state.source ??= crypto.randomUUID();
+  const now = Date.now();
+  await saveSource({ id: source, blob: state.blob, name: state.name, pages: state.sizes.length, created: now });
+  const pages = numbers.map((number, index) => ({
+    id: crypto.randomUUID(), order: now + index, created: now, source, number,
+    ...pageSize(state.sizes[number - 1]), title: pageTitle(number), url: '',
+  }));
+  await savePages(pages);
+  // Le schede dell'editor aperte aggiornano il loro pannello del documento
+  new BroadcastChannel('document').postMessage('changed');
+  return pages.map(({ id, number }) => ({ id, number }));
+}
+
+// Le pagine disegnate subito, una per una (PDF protetti da password)
+async function putRenderedPages() {
+  const added = [];
   const done = await eachChosen(async (page, number) => {
+    const id = crypto.randomUUID();
     await savePage({
-      id: crypto.randomUUID(), order: Date.now() + added, created: Date.now(),
+      id, order: Date.now() + added.length, created: Date.now(),
       blob: page.blob, thumb: await thumbnailOf(page.blob), width: page.width, height: page.height,
       unit: page.unit, title: pageTitle(number), url: '', words: page.words,
     });
-    added++;
+    added.push({ id, number, blob: page.blob, unit: page.unit, words: page.words });
   });
-  // Le schede dell'editor aperte aggiornano il loro pannello del documento
   new BroadcastChannel('document').postMessage('changed');
-  if (!done) return;
-  toast(t('pdfAddedDocument', added), 8000, {
-    label: t('popupDocument'),
-    run: () => chrome.tabs.create({ url: 'editor.html#document' }),
-  });
+  return done ? added : null;
 }
 
 // --- Avviso sul lettore dei PDF ---
