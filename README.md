@@ -1,30 +1,46 @@
 # Picantex
 
-Full-page screenshots, annotation, blur and searchable PDF: a Chrome extension that keeps everything on your computer.
-No account, no network, no statistics.
+Capture web pages, open PDFs, annotate, hide data and save searchable PDFs: a Chrome extension that keeps everything
+on your computer. No account, no ads, no statistics.
 
 - **Website:** https://picantex.app
 - **Chrome Web Store:** https://chromewebstore.google.com/detail/hgkjklfdkjllkonccjfipcfgcjcojlcm
 - **Languages:** English, Italiano, Español, Deutsch, Français
 
 This repository contains the source code of the version published on the Chrome Web Store. Each release is tagged
-with its version number (for example `v1.8`).
+with its version number (for example `v1.10`).
 
 ## What it does
 
-- **Capture** the visible area, a selection, a single element or the whole page, even very long pages (captured in
-  stages, with the option to continue where you stopped) and web apps that scroll inside an inner panel.
-- **Annotate:** arrows, shapes, text, numbered steps, highlights, side notes.
+- **Capture** the visible area, a selection, a single element or the full page, even very long pages (captured in
+  stages, with the option to continue where you stopped) and web apps that scroll inside inner panels. Also after a
+  few seconds, to catch menus that close when you click, or **several tabs at once** while you keep working.
+- **Open** a PDF (also password-protected) or an image, from your computer or from a tab. The real text of the PDF
+  comes along.
+- **Annotate:** shapes, arrows, speech bubbles, freehand pen, text, numbered steps, highlighter, eraser, crop.
 - **Hide data:** blur, pixelate or cover. Text that you hide is also removed from the text layer of the PDF.
-- **Real text:** copy the text of the captured page and save a **searchable PDF**.
-- **Open and annotate PDFs**, and put several captures together in a multi-page document.
-- Save as PNG, JPEG or PDF, or print.
+- **Copy the real text** of a captured area, not a guess from the image: tables keep their columns, code keeps its
+  indentation.
+- **Collection:** gather captures, PDF pages and images, reorder them, then save a single PDF or print. Images at their
+  original size or on A4 sheets; PDF weight full, light or sized for email.
+- **Save** as PNG, JPEG or searchable PDF, as separate images or A4 sheets, copy to the clipboard or print. Before
+  saving you choose what comes out: this image, the whole capture, the whole collection or only the images you tick.
+- **Side notes:** a notebook in Chrome's side panel. Select some text and press Alt+M: the note quotes it and
+  remembers its page. Export the notes as a PDF or as Markdown.
+- **Verification tools** (optional, off by default): the SHA-256 fingerprint of every file you save, a stamp with the
+  page address and the date and time of capture, and a page that checks whether a file still matches its fingerprint.
 
 ## Privacy
 
-Picantex works entirely in your browser. It has no account, sends nothing to any server, contains no analytics and
-loads nothing from the internet: captures, documents and settings stay on your computer. The PDF reader runs in a
-sandboxed page that cannot connect to the internet. The privacy policy is at https://picantex.app/privacy.html.
+Picantex works entirely in your browser. It has no account, no ads and no analytics, and it does not connect to any
+service, its own or anyone else's. The only network request is one you ask for: downloading again, from the same
+site, a PDF or an image opened in a tab. It sees a page only when you call it, and only that tab; access to all sites
+is optional and Chrome asks for it only if you capture several tabs at once.
+
+Captures stay on your computer for 24 hours at most; the collection stays until you empty it. Side notes are kept
+only in Chrome's memory until you quit Chrome. With the verification tools off, the files you save do not reveal
+where they come from. The PDF reader runs in a sandboxed page that cannot connect to the internet. The privacy policy
+is at https://picantex.app/privacy.html.
 
 ## Install
 
@@ -68,8 +84,9 @@ not, see https://www.gnu.org/licenses/.
 
 ## In italiano
 
-Picantex è un'estensione per Chrome che cattura pagine intere, le annota, sfoca i dati e salva in PDF ricercabile,
-tenendo tutto sul tuo computer: niente account, niente rete, niente statistiche. Questo repository contiene il codice
-della versione pubblicata sul Chrome Web Store, sotto licenza GNU GPL versione 3 o successiva. Picantex è progettato
-da Radu GT (DigitalBanzai) e sviluppato con l'aiuto di modelli di intelligenza artificiale. Per domande o problemi:
-https://picantex.app/ticket/.
+Picantex è un'estensione per Chrome che cattura pagine web, apre PDF e immagini, le annota, nasconde i dati e salva
+in PDF ricercabile, tenendo tutto sul tuo computer: niente account, niente pubblicità, niente statistiche. Riunisce
+più catture in una raccolta, prende note a margine nel pannello laterale e, se vuoi, verifica i file con impronta e
+timbro. Questo repository contiene il codice della versione pubblicata sul Chrome Web Store, sotto licenza GNU GPL
+versione 3 o successiva. Picantex è progettato da Radu GT (DigitalBanzai) e sviluppato con l'aiuto di modelli di
+intelligenza artificiale. Per domande o problemi: https://picantex.app/ticket/.
