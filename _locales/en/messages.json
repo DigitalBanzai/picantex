@@ -677,6 +677,9 @@
   "saveThisImage": {
     "message": "This image"
   },
+  "saveVisible": {
+    "message": "Only what you see"
+  },
   "saveWholeCollection": {
     "message": "The whole collection · $1 images"
   },
@@ -1206,7 +1209,7 @@
     "message": "New in $1:"
   },
   "newsText": {
-    "message": "PDFs with hundreds of pages go into the collection in an instant, and «Save» always tells you what comes out: a PDF, images or A4 sheets."
+    "message": "«Save» offers «Only what you see», to save straight away the part of a long capture in front of you, and in a full-page capture side menus that stay put come out whole."
   },
   "newsAll": {
     "message": "All the news"

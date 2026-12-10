@@ -1623,8 +1623,9 @@ async function withBusy(message, task) {
 // a4: i PDF su fogli A4, le immagini divise nei fogli A4 (un file ciascuno, in una cartella: vedi document.js).
 // weight: { light, shrink } per il PDF («Ottimizza» com'è nel pannello); un PDF pesante, l'avviso propone di rifarlo
 // più leggero (vedi weightNotice in export.js)
-function exportImage(a4 = false, weight = pdfWeight()) {
-  if (a4 && formatSelect.value !== 'pdf') {
+// area: «Solo ciò che vedi» (vedi seenPart): si salva solo quel pezzo, e l'immagine nell'editor non risulta salvata
+function exportImage(a4 = false, weight = pdfWeight(), area = null) {
+  if (a4 && formatSelect.value !== 'pdf' && !area) {
     if (busy || !state.base) return undefined;
     commitText();
     const snapshot = history.stack[history.index];
@@ -1638,6 +1639,14 @@ function exportImage(a4 = false, weight = pdfWeight()) {
     const snapshot = history.stack[history.index];
     let image = compose(state);
     let words = format === 'pdf' ? wordsToExport() : undefined;
+    if (area) {
+      const part = document.createElement('canvas');
+      part.width = area.w;
+      part.height = area.h;
+      part.getContext('2d').drawImage(image, area.x, area.y, area.w, area.h, 0, 0, area.w, area.h);
+      image = part;
+      words = words?.filter((word) => inRect(centerOf(word), area)).map((word) => ({ ...word, x: word.x - area.x, y: word.y - area.y }));
+    }
     const stamped = verify && stampOn;
     if (stamped) ({ canvas: image, words } = addStamp(image, state.meta, state.unit, words));
     const make = async (options) => {
@@ -1652,8 +1661,9 @@ function exportImage(a4 = false, weight = pdfWeight()) {
     const notice = name && format === 'pdf' && weightNotice(blob.size, weight, shrunk, (next) => exportImage(a4, next));
     if (notice) toast(`${t('saved')} · ${fileSize(blob.size)} · ${notice.note}`, notice.action ? 30000 : 12000, notice.action);
     else toast(name ? `${t('saved')} · ${fileSize(blob.size)}` : t('saveCancelled'));
-    if (name) markSaved(snapshot);
-    if (name) keptSomewhere = true;
+    // Un pezzo salvato non mette al sicuro l'immagine intera: le modifiche restano da salvare
+    if (name && !area) markSaved(snapshot);
+    if (name && !area) keptSomewhere = true;
     if (name) countSave();
     if (name && verify) showSavedFingerprint({ name, hash: await sha256(blob), captured: state.meta.captured, saved: Date.now() });
   });
@@ -1665,7 +1675,9 @@ function exportImage(a4 = false, weight = pdfWeight()) {
 // per un PDF più leggero. Senza documento «Salva» salva l'immagine, come sempre.
 function save() {
   if (busy || (!state.base && !pageCount())) return;
-  if (!pageCount()) return exportImage();
+  // Senza raccolta «Salva» salva subito l'immagine, a meno che non si veda tutta: allora chiede, per offrire anche
+  // «Solo ciò che vedi»
+  if (!pageCount() && !seenPart()) return exportImage();
   if (dropdown?.menu === $('#save-menu')) return closeDropdown();
   drawSaveMenu();
   openDropdown($('#save-menu'), $('#topbar [data-action="save"]'));
@@ -1724,11 +1736,20 @@ function drawSaveMenu() {
   } else if (state.base) {
     items.push({ save: 'image', icon: 'image', label: t('saveThisImage'), result: single });
   }
+  // Solo la parte dell'immagine che si vede adesso nell'area di lavoro, con i suoi segni (Radu, 6/12: salvare al volo un
+  // pezzo di una cattura lunga senza ritagliare, salvare e tornare indietro con Ctrl+Z). Solo se se ne vede una parte (vedi seenPart).
+  saveMenuArea = seenPart();
+  if (saveMenuArea) {
+    items.push({
+      save: 'visible', icon: 'visible', label: t('saveVisible'),
+      result: pdf ? t('resultPdf') : t('resultFile', name, number(saveMenuArea.w), number(saveMenuArea.h)),
+    });
+  }
   // «Tutta la raccolta» solo se c'è qualcosa oltre alla cattura aperta (altrimenti sarebbe la stessa cosa)
-  if (!parts || count > parts.length) {
+  if (count && (!parts || count > parts.length)) {
     items.push({ save: 'document', icon: 'collection', label: count === 1 ? t('saveWholeCollectionOne') : t('saveWholeCollection', count), result: several(count) });
   }
-  items.push({ save: 'choose', icon: 'choose', label: t('saveChooseImages'), result: '' });
+  if (count) items.push({ save: 'choose', icon: 'choose', label: t('saveChooseImages'), result: '' });
   $('#save-items').replaceChildren(...items.map((item) => outputButton(item, 'save')));
   for (const button of document.querySelectorAll('#save-size [data-size]')) {
     button.setAttribute('aria-pressed', String(button.dataset.size === (a4 ? 'a4' : 'original')));
@@ -1739,8 +1760,35 @@ function drawSaveMenu() {
   }
 }
 
+// La parte che si vede (vedi drawSaveMenu), misurata quando il menu si apre
+let saveMenuArea = null;
+
+// La parte dell'immagine che si vede adesso nell'area di lavoro, in pixel dell'immagine ritagliata (come compose);
+// null se si vede tutta o quasi, perché allora «Solo ciò che vedi» sarebbe (quasi) uguale a «Questa immagine»
+function seenPart() {
+  if (!state.base || $('#canvas-wrap').hidden) return null;
+  const box = canvas.getBoundingClientRect();
+  const view = stage.getBoundingClientRect();
+  const left = Math.max(box.left, view.left + stage.clientLeft);
+  const top = Math.max(box.top, view.top + stage.clientTop);
+  const right = Math.min(box.right, view.left + stage.clientLeft + stage.clientWidth);
+  const bottom = Math.min(box.bottom, view.top + stage.clientTop + stage.clientHeight);
+  if (right - left < 1 || bottom - top < 1 || !box.width) return null;
+  const k = canvas.width / box.width;
+  const x = clamp(Math.floor((left - box.left) * k), 0, canvas.width - 1);
+  const y = clamp(Math.floor((top - box.top) * k), 0, canvas.height - 1);
+  const w = Math.min(canvas.width - x, Math.ceil((right - left) * k));
+  const h = Math.min(canvas.height - y, Math.ceil((bottom - top) * k));
+  // Solo se se ne vede davvero una parte: con lo zoom «Larghezza» anche una schermata semplice resta spesso fuori di
+  // qualche pixel in fondo, e «Salva» chiederebbe quasi sempre. Sotto l'80% dell'immagine (una cattura lunga, un
+  // dettaglio ingrandito) la voce ha senso; sopra, si salva l'immagine intera come prima.
+  if (w * h >= canvas.width * canvas.height * 0.8) return null;
+  return { x, y, w, h };
+}
+
 const OUTPUT_ICONS = {
   image: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 16l5-5 4 4 2-2 5 5"/>',
+  visible: '<rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 2.5"/><rect x="7" y="8" width="10" height="8" rx="1"/>',
   capture: '<rect x="6" y="2.5" width="12" height="19" rx="1.5"/><path d="M6 9h12M6 15h12"/>',
   collection: '<path d="M8 3h9l3 3v13H8z"/><path d="M5 6v15h11"/>',
   choose: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
@@ -1764,6 +1812,7 @@ $('#save-menu').addEventListener('click', (e) => {
   const format = formatSelect.value;
   commitText();
   if (choice === 'image') exportImage(pageLayout() === 'a4');
+  else if (choice === 'visible') exportImage(format === 'pdf' && pageLayout() === 'a4', pdfWeight(), saveMenuArea);
   else if (choice === 'capture') saveCaptureParts(state.meta.docPage, format);
   else if (choice === 'document') {
     if (format === 'pdf') saveDocumentPdf();

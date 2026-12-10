@@ -8,13 +8,14 @@ on your computer. No account, no ads, no statistics.
 - **Languages:** English, Italiano, Español, Deutsch, Français
 
 This repository contains the source code of the version published on the Chrome Web Store. Each release is tagged
-with its version number (for example `v1.10`).
+with its version number (for example `v1.11`).
 
 ## What it does
 
 - **Capture** the visible area, a selection, a single element or the full page, even very long pages (captured in
-  stages, with the option to continue where you stopped) and web apps that scroll inside inner panels. Also after a
-  few seconds, to catch menus that close when you click, or **several tabs at once** while you keep working.
+  stages, with the option to continue where you stopped), web apps that scroll inside inner panels and side menus
+  that stay put while the page scrolls. Also after a few seconds, to catch menus that close when you click, or
+  **several tabs at once** while you keep working.
 - **Open** a PDF (also password-protected) or an image, from your computer or from a tab. The real text of the PDF
   comes along.
 - **Annotate:** shapes, arrows, speech bubbles, freehand pen, text, numbered steps, highlighter, eraser, crop.
@@ -25,6 +26,7 @@ with its version number (for example `v1.10`).
   original size or on A4 sheets; PDF weight full, light or sized for email.
 - **Save** as PNG, JPEG or searchable PDF, as separate images or A4 sheets, copy to the clipboard or print. Before
   saving you choose what comes out: this image, the whole capture, the whole collection or only the images you tick.
+  On a long capture, **Only what you see** saves straight away just the part in view, marks included.
 - **Side notes:** a notebook in Chrome's side panel. Select some text and press Alt+M: the note quotes it and
   remembers its page. Export the notes as a PDF or as Markdown.
 - **Verification tools** (optional, off by default): the SHA-256 fingerprint of every file you save, a stamp with the

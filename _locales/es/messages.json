@@ -677,6 +677,9 @@
   "saveThisImage": {
     "message": "Esta imagen"
   },
+  "saveVisible": {
+    "message": "Solo lo que ves"
+  },
   "saveWholeCollection": {
     "message": "Toda la colección · $1 imágenes"
   },
@@ -1206,7 +1209,7 @@
     "message": "Novedades de la $1:"
   },
   "newsText": {
-    "message": "los PDF de cientos de páginas entran en la colección en un instante, y «Guardar» siempre te dice qué sale: un PDF, imágenes u hojas A4."
+    "message": "«Guardar» ofrece «Solo lo que ves», para guardar al momento la parte de una captura larga que tienes delante, y en la página completa los menús laterales que se quedan fijos salen enteros."
   },
   "newsAll": {
     "message": "Todas las novedades"

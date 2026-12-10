@@ -677,6 +677,9 @@
   "saveThisImage": {
     "message": "Dieses Bild"
   },
+  "saveVisible": {
+    "message": "Nur was du siehst"
+  },
   "saveWholeCollection": {
     "message": "Die ganze Sammlung · $1 Bilder"
   },
@@ -1206,7 +1209,7 @@
     "message": "Neu in $1:"
   },
   "newsText": {
-    "message": "PDFs mit Hunderten von Seiten kommen sofort in die Sammlung, und „Speichern“ sagt dir immer, was herauskommt: eine PDF, Bilder oder A4-Blätter."
+    "message": "„Speichern“ bietet „Nur was du siehst“, um den Teil einer langen Aufnahme, den du vor dir hast, sofort zu speichern, und bei der ganzen Seite kommen Seitenmenüs, die stehen bleiben, ganz heraus."
   },
   "newsAll": {
     "message": "Alle Neuigkeiten"

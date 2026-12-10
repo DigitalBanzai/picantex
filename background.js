@@ -1299,6 +1299,95 @@ function pagePrepare(maxHeight, maxTotal, usePicked, panels, resumeFrom = null) 
     visit(document);
   }
 
+  // Pagina intera che scorre tutta, con accanto una colonna agganciata o fissa che ha una barra sua (il menu di un
+  // report, l'indice di una documentazione): negli scatti resterebbe ferma, e Picantex la nasconde dopo il primo per
+  // non ripeterla, così le voci nascoste nella sua barra non si vedrebbero mai (il menu del report di TrustyRunner,
+  // Radu, 5/12/2026). Per il tempo della cattura la si «srotola»: senza aggancio né limite d'altezza scorre con la
+  // pagina e ci finisce intera, una volta sola. Anche in una ripresa, perché la pagina sia disposta come prima.
+  if (!scroller && !picked) {
+    const pinned = [];
+    const visit = (scope) => {
+      for (const el of scope.querySelectorAll('*')) {
+        if (el.shadowRoot) visit(el.shadowRoot);
+        // Anche una colonna agganciata senza niente di nascosto: se comincia a metà della prima schermata e finisce sotto
+        // (il menu del report di TrustyRunner su uno schermo alto, Radu 6/12), dal secondo scatto è agganciata e viene
+        // nascosta, e le voci sotto la prima schermata non le fotografa nessuno; se è più alta dello schermo, le voci si
+        // ripeterebbero. Srotolata (resta al suo posto nella pagina) esce intera, una volta sola; corta, esce in cima
+        // come prima.
+        const sticky = getComputedStyle(el).position === 'sticky';
+        if (!(hides(el) || sticky) || !el.checkVisibility({ visibilityProperty: true })) continue;
+        if (pinned.some((column) => within(el, column.el) || within(column.el, el))) continue;
+        // Ciò che la tiene ferma: lei stessa o un contenitore agganciato o fisso
+        let pin = null;
+        for (let node = el; node && node !== document.body && node !== document.documentElement; node = parentOf(node)) {
+          if (/sticky|fixed/.test(getComputedStyle(node).position)) { pin = node; break; }
+        }
+        if (!pin) continue;
+        // Una colonna: abbastanza grande ma stretta rispetto alla finestra (misurata tutta, non solo la parte che si vede)
+        if (el.clientWidth < 60 || el.clientHeight < 100 || el.clientWidth > vw * 0.45) continue;
+        // Se in questo momento se ne vede poco (comincia in fondo alla finestra o più giù, come il menu sotto i riquadri
+        // di una scansione Free di TrustyRunner, Radu 6/12) la si porta in vista per guardarla; la finestra torna poi
+        // dov'era, qui sotto
+        let box = innerBox(el);
+        if (Math.min(box.bottom, vh) - Math.max(box.top, 0) < Math.min(100, el.clientHeight)) {
+          window.scrollBy({ top: box.top - vh / 4, behavior: 'instant' });
+          box = innerBox(el);
+        }
+        const left = Math.max(box.left, 0);
+        const right = Math.min(box.right, vw);
+        const top = Math.max(box.top, 0);
+        const bottom = Math.min(box.bottom, vh);
+        if (right - left < 1 || bottom - top < 1) continue;
+        // Fa parte della disposizione della pagina: sotto di lei ci sono solo i suoi contenitori. Un riquadro
+        // sospeso sopra il contenuto (la chat di assistenza in un angolo) resta com'è.
+        const beside = [0.25, 0.5, 0.75].every((fy) => {
+          const stack = document.elementsFromPoint((left + right) / 2, top + (bottom - top) * fy);
+          const at = stack.findIndex((node) => within(node, el));
+          return at >= 0 && stack.slice(at + 1).every((node) => within(node, el) || within(el, node) || within(pin, node));
+        });
+        if (beside) pinned.push({ el, pin, hidden: hides(el) });
+      }
+    };
+    const startX = window.scrollX;
+    const startY = window.scrollY;
+    visit(document);
+    window.scrollTo({ left: startX, top: startY, behavior: 'instant' });
+    // Spento l'interruttore, l'editor dice come averla intera; solo se nasconde davvero delle voci, non per ogni menu agganciato
+    if (!panels && pinned.some((column) => column.hidden)) missed = true;
+    if (panels) {
+      const set = (el, name, value) => {
+        overrides.push([name, el.style.getPropertyValue(name), el.style.getPropertyPriority(name), el]);
+        el.style.setProperty(name, value, 'important');
+      };
+      for (const { el, pin } of pinned) {
+        if (!saved.trail.some(([known]) => known === el)) saved.trail.push([el, el.scrollLeft, el.scrollTop]);
+        el.scrollTo({ top: 0, behavior: 'instant' });
+        const from = pin.getBoundingClientRect();
+        if (getComputedStyle(pin).position === 'fixed') {
+          // Fissa: diventa una colonna appoggiata alla pagina nello stesso punto, che scorre con lei
+          set(pin, 'position', 'absolute');
+          set(pin, 'top', '0px');
+          set(pin, 'left', '0px');
+          set(pin, 'right', 'auto');
+          set(pin, 'bottom', 'auto');
+          set(pin, 'width', `${from.width}px`);
+          const origin = pin.getBoundingClientRect();
+          set(pin, 'top', `${from.top - origin.top}px`);
+          set(pin, 'left', `${from.left - origin.left}px`);
+        } else {
+          set(pin, 'position', 'static'); // agganciata: torna al suo posto nel flusso della pagina
+        }
+        // Dalla colonna al contenitore che la teneva ferma: niente limite d'altezza, niente barra
+        for (let node = el; node; node = node === pin ? null : parentOf(node)) {
+          set(node, 'max-height', 'none');
+          set(node, 'height', 'auto');
+        }
+        set(el, 'overflow-y', 'visible');
+        set(el, 'flex', 'none'); // in una colonna flessibile, alta quanto il suo contenuto
+      }
+    }
+  }
+
   const size = clip ? clip.h : vh; // altezza di ciò che si vede a ogni tappa
   const reach = scroller ? scroller.scrollHeight - scroller.clientHeight + size : Math.max(root.scrollHeight, vh);
   let from = 0;
@@ -1846,9 +1935,13 @@ function pageRestore() {
   for (const el of document.querySelectorAll('[data-picantex-hidden]')) el.removeAttribute('data-picantex-hidden');
   const saved = window.__picantexCapture;
   if (saved) {
-    for (const [name, value, priority, el = saved.scroller] of saved.overrides || []) {
+    // Dall'ultima alla prima: una proprietà cambiata due volte (la colonna fissa srotolata, vedi pagePrepare) torna
+    // al valore che aveva prima della cattura, non a quello intermedio
+    for (const [name, value, priority, el = saved.scroller] of [...(saved.overrides || [])].reverse()) {
       if (value) el.style.setProperty(name, value, priority);
       else el.style.removeProperty(name);
+      // Un attributo style rimasto vuoto lo ha lasciato Picantex: via anche lui, la pagina torna com'era
+      if (el.getAttribute('style') === '') el.removeAttribute('style');
     }
     for (const [el, left, top] of saved.trail || []) el.scrollTo({ left, top, behavior: 'instant' });
     window.scrollTo({ left: saved.x, top: saved.y, behavior: 'instant' });

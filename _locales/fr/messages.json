@@ -677,6 +677,9 @@
   "saveThisImage": {
     "message": "Cette image"
   },
+  "saveVisible": {
+    "message": "Seulement ce que vous voyez"
+  },
   "saveWholeCollection": {
     "message": "Toute la collection · $1 images"
   },
@@ -1206,7 +1209,7 @@
     "message": "Nouveautés de la $1 :"
   },
   "newsText": {
-    "message": "les PDF de centaines de pages entrent dans la collection en un instant, et « Enregistrer » vous dit toujours ce qui en sort : un PDF, des images ou des feuilles A4."
+    "message": "« Enregistrer » propose « Seulement ce que vous voyez », pour enregistrer aussitôt la partie d'une longue capture que vous avez sous les yeux, et en page entière les menus latéraux qui restent en place sortent en entier."
   },
   "newsAll": {
     "message": "Toutes les nouveautés"
