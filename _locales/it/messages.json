@@ -194,6 +194,21 @@
   "helpContents": {
     "message": "Indice"
   },
+  "helpSearch": {
+    "message": "Cerca nell'aiuto"
+  },
+  "helpSearchCount": {
+    "message": "$1 risultati"
+  },
+  "helpSearchOne": {
+    "message": "1 risultato"
+  },
+  "helpSearchNone": {
+    "message": "Nessun risultato"
+  },
+  "helpSearchKeys": {
+    "message": "Invio: il prossimo · Maiusc+Invio: il precedente · Esc: cancella"
+  },
   "helpLink": {
     "message": "? Aiuto"
   },
@@ -235,6 +250,21 @@
   },
   "purgeEmpty": {
     "message": "L'archivio era già vuoto."
+  },
+  "permissionTitle": {
+    "message": "Permessi"
+  },
+  "permissionOn": {
+    "message": "Il permesso di accedere ai siti, per la cattura di più schede, è attivo."
+  },
+  "permissionOff": {
+    "message": "Il permesso di accedere ai siti non è attivo: Chrome lo chiede solo se catturi più schede insieme."
+  },
+  "permissionRemove": {
+    "message": "Togli il permesso"
+  },
+  "permissionRemoved": {
+    "message": "Permesso tolto. Chrome lo chiederà di nuovo la prossima volta che catturi più schede."
   },
   "popupDelay": {
     "message": "Area visibile tra"
@@ -463,6 +493,9 @@
   },
   "copied": {
     "message": "Immagine copiata negli appunti"
+  },
+  "copiedReduced": {
+    "message": "Immagine copiata negli appunti, ridotta a $1 × $2 pixel perché la accettino gli altri programmi. Per l'originale usa «Salva»."
   },
   "objectCopied": {
     "message": "Oggetto copiato. Ctrl+V lo incolla, Ctrl+Maiusc+C copia l'immagine"
@@ -699,7 +732,7 @@
     "message": "$1 file $2, in una cartella"
   },
   "resultA4": {
-    "message": "un file $1 per ogni foglio A4, in una cartella"
+    "message": "un file $1 per ogni foglio $2, in una cartella"
   },
   "resultPdf": {
     "message": "1 PDF"
@@ -1209,7 +1242,7 @@
     "message": "Novità della $1:"
   },
   "newsText": {
-    "message": "«Salva» propone «Solo ciò che vedi», per salvare al volo la parte di una cattura lunga che hai davanti, e nella pagina intera i menu laterali che restano fermi escono interi."
+    "message": "la pagina intera con un tasto, Alt+P; i fogli Letter e Legal accanto all'A4; e nell'aiuto la ricerca e un riquadro per togliere il permesso delle più schede."
   },
   "newsAll": {
     "message": "Tutte le novità"

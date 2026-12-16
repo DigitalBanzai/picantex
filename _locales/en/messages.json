@@ -194,6 +194,21 @@
   "helpContents": {
     "message": "Contents"
   },
+  "helpSearch": {
+    "message": "Search the help"
+  },
+  "helpSearchCount": {
+    "message": "$1 results"
+  },
+  "helpSearchOne": {
+    "message": "1 result"
+  },
+  "helpSearchNone": {
+    "message": "No results"
+  },
+  "helpSearchKeys": {
+    "message": "Enter: next · Shift+Enter: previous · Esc: clear"
+  },
   "helpLink": {
     "message": "? Help"
   },
@@ -235,6 +250,21 @@
   },
   "purgeEmpty": {
     "message": "The storage was already empty."
+  },
+  "permissionTitle": {
+    "message": "Permissions"
+  },
+  "permissionOn": {
+    "message": "The permission to access sites, for capturing several tabs, is on."
+  },
+  "permissionOff": {
+    "message": "The permission to access sites is off: Chrome asks for it only if you capture several tabs at once."
+  },
+  "permissionRemove": {
+    "message": "Remove the permission"
+  },
+  "permissionRemoved": {
+    "message": "Permission removed. Chrome will ask again the next time you capture several tabs."
   },
   "popupDelay": {
     "message": "Visible area in"
@@ -463,6 +493,9 @@
   },
   "copied": {
     "message": "Image copied to the clipboard"
+  },
+  "copiedReduced": {
+    "message": "Image copied to the clipboard, reduced to $1 × $2 pixels so that other programs accept it. For the original, use «Save»."
   },
   "objectCopied": {
     "message": "Object copied. Ctrl+V pastes it, Ctrl+Shift+C copies the image"
@@ -699,7 +732,7 @@
     "message": "$1 $2 files, in a folder"
   },
   "resultA4": {
-    "message": "one $1 file for each A4 sheet, in a folder"
+    "message": "one $1 file for each $2 sheet, in a folder"
   },
   "resultPdf": {
     "message": "1 PDF"
@@ -1209,7 +1242,7 @@
     "message": "New in $1:"
   },
   "newsText": {
-    "message": "«Save» offers «Only what you see», to save straight away the part of a long capture in front of you, and in a full-page capture side menus that stay put come out whole."
+    "message": "the full page with one key, Alt+P; Letter and Legal sheets next to A4; and in the help, a search and a box to remove the multi-tab permission."
   },
   "newsAll": {
     "message": "All the news"

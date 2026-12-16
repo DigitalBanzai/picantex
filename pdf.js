@@ -5,8 +5,15 @@
 export const POINTS_PER_CSS_PIXEL = 0.75;
 // Lato massimo di una pagina PDF, in punti (limite dei lettori più diffusi)
 const MAX_PAGE_SIDE = 14400;
-// Foglio A4 in punti, con un centimetro di margine
-export const A4 = { width: 595.28, height: 841.89, margin: 28.35 };
+// I fogli in punti, con un centimetro di margine: A4 e, dalla 1.12, US Letter e Legal (le misure del Nord America)
+export const SHEETS = {
+  a4: { width: 595.28, height: 841.89, margin: 28.35 },
+  letter: { width: 612, height: 792, margin: 28.35 },
+  legal: { width: 612, height: 1008, margin: 28.35 },
+};
+export const A4 = SHEETS.a4;
+// Il foglio chiesto: il suo nome ('a4', 'letter', 'legal'), true per l'A4 di prima, false o niente per la misura originale
+export const sheetOf = (sheet) => (sheet === true ? A4 : SHEETS[sheet] || null);
 // Quanta parte di un foglio A4 si è disposti a lasciare vuota in fondo pur di tagliare tra due righe
 const CUT_REACH = 0.15;
 // La schermata è divisa in fasce orizzontali, ognuna un'immagine a sé. Oltre i 60 MB di pixel
@@ -105,14 +112,15 @@ function quietRow(ctx, width, from, to) {
   return from + Math.ceil((first + last) / 2);
 }
 
-// Divide un'immagine nei tratti verticali che vanno ciascuno su un foglio A4. L'immagine non viene
+// Divide un'immagine nei tratti verticali che vanno ciascuno su un foglio (A4 se non se ne chiede un altro). L'immagine non viene
 // mai ingrandita; se è più larga del foglio la si rimpicciolisce quanto basta, e se è lunga prosegue
 // sui fogli successivi. scale: punti per pixel; slices: [{ top, rows }].
-export function paginate(canvas, pixelsPerPoint) {
+export function paginate(canvas, pixelsPerPoint, sheet = 'a4') {
+  const paper = sheetOf(sheet) || A4;
   const { width, height } = canvas;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const scale = Math.min(1 / pixelsPerPoint, (A4.width - A4.margin * 2) / width);
-  const perSheet = Math.max(1, Math.floor((A4.height - A4.margin * 2) / scale));
+  const scale = Math.min(1 / pixelsPerPoint, (paper.width - paper.margin * 2) / width);
+  const perSheet = Math.max(1, Math.floor((paper.height - paper.margin * 2) / scale));
   const reach = Math.max(1, Math.floor(perSheet * CUT_REACH));
   const slices = [];
   let top = 0;
@@ -125,18 +133,19 @@ export function paginate(canvas, pixelsPerPoint) {
   return { scale, slices };
 }
 
-// Fogli su cui va un'immagine: uno solo, grande quanto lei, oppure quanti ne servono in A4.
+// Fogli su cui va un'immagine: uno solo, grande quanto lei, oppure quanti ne servono del foglio scelto.
 // Ogni foglio: misure in punti e tratti d'immagine { top, rows } con l'angolo in alto a sinistra x, y.
-function layOut(canvas, pixelsPerPoint, a4) {
+function layOut(canvas, pixelsPerPoint, sheet) {
   const { width, height } = canvas;
-  if (!a4) {
+  const paper = sheetOf(sheet);
+  if (!paper) {
     // Punti per pixel, ridotti se la pagina supererebbe il lato massimo
     const scale = Math.min(1 / pixelsPerPoint, MAX_PAGE_SIDE / Math.max(width, height));
     return { scale, sheets: [{ width: width * scale, height: height * scale, x: 0, y: 0, top: 0, rows: height }] };
   }
-  const { scale, slices } = paginate(canvas, pixelsPerPoint);
-  const x = (A4.width - width * scale) / 2;
-  return { scale, sheets: slices.map((slice) => ({ width: A4.width, height: A4.height, x, y: A4.margin, ...slice })) };
+  const { scale, slices } = paginate(canvas, pixelsPerPoint, sheet);
+  const x = (paper.width - width * scale) / 2;
+  return { scale, sheets: slices.map((slice) => ({ width: paper.width, height: paper.height, x, y: paper.margin, ...slice })) };
 }
 
 // --- Testo invisibile ---
@@ -315,12 +324,12 @@ async function deflate(data) {
 // words, facoltative: il testo da rendere ricercabile, [{ t, x, y, w, h, space }] in pixel dell'immagine; anche
 // una funzione che le dà dopo che canvas() ha preparato l'immagine (le pagine leggere dei PDF, vedi document.js).
 // links, facoltativi: zone che si aprono con un clic nel lettore, [{ x, y, w, h, url }] in pixel dell'immagine.
-// a4: impagina su fogli A4 invece di dare a ogni immagine una pagina della sua misura.
+// sheet: impagina sui fogli scelti ('a4', 'letter', 'legal'; true = A4) invece di dare a ogni immagine una pagina della sua misura.
 // info, facoltative: le proprietà del documento ({ Title, Subject, Creator, Producer, CreationDate }).
 // light: immagini in JPEG invece che senza perdita: file molto più piccolo («Ottimizza»).
 // shrink, con light: quanto ridurre i pixel per lato («Salva per email»), mai sotto MIN_EMAIL_DENSITY.
 // onImage(index), facoltativa: chiamata prima di ogni immagine (avanzamento); se lancia un errore il PDF si ferma.
-export async function imagesToPdf(images, a4 = false, info = null, { light = false, shrink = 1, onImage = null } = {}) {
+export async function imagesToPdf(images, sheet = false, info = null, { light = false, shrink = 1, onImage = null } = {}) {
   // Il PDF vuole la posizione in byte di ogni oggetto: le parti sono solo ASCII o binarie
   const parts = [];
   const offsets = [];
@@ -352,7 +361,7 @@ export async function imagesToPdf(images, a4 = false, info = null, { light = fal
     const canvas = typeof source.canvas === 'function' ? await source.canvas() : source.canvas;
     const image = typeof source.words === 'function' ? { ...source, words: await source.words() } : source;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    const { scale, sheets } = layOut(canvas, image.pixelsPerPoint, a4);
+    const { scale, sheets } = layOut(canvas, image.pixelsPerPoint, sheet);
     const drawnWidth = (canvas.width * scale).toFixed(2);
     // Per email: la riduzione chiesta, ma senza scendere sotto il limite di leggibilità di questa immagine
     const shrinkHere = light && shrink < 1
@@ -483,9 +492,9 @@ export async function imagesToPdf(images, a4 = false, info = null, { light = fal
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-// Una sola immagine, in una pagina della sua misura (o sui fogli A4, con options.a4)
+// Una sola immagine, in una pagina della sua misura (o sui fogli scelti, con options.a4: il nome del foglio o true)
 export function canvasToPdf(canvas, pixelsPerPoint, words, info, options) {
-  return imagesToPdf([{ canvas, pixelsPerPoint, words }], Boolean(options?.a4), info, options);
+  return imagesToPdf([{ canvas, pixelsPerPoint, words }], options?.a4 || false, info, options);
 }
 
 // Un indirizzo per un link del PDF, che lo vuole di soli caratteri ASCII: com'è scritto dal browser, che

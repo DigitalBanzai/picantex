@@ -194,6 +194,21 @@
   "helpContents": {
     "message": "Índice"
   },
+  "helpSearch": {
+    "message": "Buscar en la ayuda"
+  },
+  "helpSearchCount": {
+    "message": "$1 resultados"
+  },
+  "helpSearchOne": {
+    "message": "1 resultado"
+  },
+  "helpSearchNone": {
+    "message": "Ningún resultado"
+  },
+  "helpSearchKeys": {
+    "message": "Intro: el siguiente · Mayús+Intro: el anterior · Esc: borrar"
+  },
   "helpLink": {
     "message": "? Ayuda"
   },
@@ -235,6 +250,21 @@
   },
   "purgeEmpty": {
     "message": "El almacén ya estaba vacío."
+  },
+  "permissionTitle": {
+    "message": "Permisos"
+  },
+  "permissionOn": {
+    "message": "El permiso para acceder a los sitios, para capturar varias pestañas, está activado."
+  },
+  "permissionOff": {
+    "message": "El permiso para acceder a los sitios no está activado: Chrome lo pide solo si capturas varias pestañas a la vez."
+  },
+  "permissionRemove": {
+    "message": "Quitar el permiso"
+  },
+  "permissionRemoved": {
+    "message": "Permiso quitado. Chrome lo pedirá de nuevo la próxima vez que captures varias pestañas."
   },
   "popupDelay": {
     "message": "Área visible en"
@@ -463,6 +493,9 @@
   },
   "copied": {
     "message": "Imagen copiada al portapapeles"
+  },
+  "copiedReduced": {
+    "message": "Imagen copiada al portapapeles, reducida a $1 × $2 píxeles para que la acepten los otros programas. Para el original, usa «Guardar»."
   },
   "objectCopied": {
     "message": "Objeto copiado. Ctrl+V lo pega, Ctrl+Mayús+C copia la imagen"
@@ -699,7 +732,7 @@
     "message": "$1 archivos $2, en una carpeta"
   },
   "resultA4": {
-    "message": "un archivo $1 por cada hoja A4, en una carpeta"
+    "message": "un archivo $1 por cada hoja $2, en una carpeta"
   },
   "resultPdf": {
     "message": "1 PDF"
@@ -1209,7 +1242,7 @@
     "message": "Novedades de la $1:"
   },
   "newsText": {
-    "message": "«Guardar» ofrece «Solo lo que ves», para guardar al momento la parte de una captura larga que tienes delante, y en la página completa los menús laterales que se quedan fijos salen enteros."
+    "message": "la página completa con una tecla, Alt+P; las hojas Letter y Legal junto a A4; y en la ayuda, una búsqueda y un recuadro para quitar el permiso de varias pestañas."
   },
   "newsAll": {
     "message": "Todas las novedades"

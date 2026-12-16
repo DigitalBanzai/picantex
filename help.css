@@ -30,6 +30,20 @@ h1 { margin: 0; font-size: 17px; }
 #toc a { display: block; padding: 4px 10px; border-left: 2px solid var(--line); color: var(--muted); text-decoration: none; }
 #toc a:hover, #toc a.current { border-left-color: var(--accent); color: var(--ink); }
 
+/* Ricerca nell'aiuto (vedi help.js): le parole trovate evidenziate, quella corrente più forte; nell'indice le sezioni
+   senza risultati si spengono e le altre dicono quanti ne hanno */
+#search { margin-bottom: 16px; }
+#search-input {
+  width: 100%; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: #2a2c30;
+  color: var(--ink); font: inherit; font-size: 14px;
+}
+#search-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+#search-count { display: block; min-height: 1.4em; margin-top: 4px; color: var(--muted); font-size: 12px; }
+#toc a.dim { opacity: 0.35; }
+#toc a .hits { float: right; color: var(--accent); font-size: 12px; }
+::highlight(help-found) { background-color: rgba(253, 216, 53, 0.35); color: inherit; }
+::highlight(help-current) { background-color: #fdd835; color: #1f2124; }
+
 #help { flex: 1; min-width: 0; max-width: 760px; }
 #help section { padding-bottom: 18px; margin-bottom: 26px; border-bottom: 1px solid #2c2e33; }
 #help section:target h2 { color: var(--accent); }
@@ -59,6 +73,10 @@ td:first-child { white-space: nowrap; }
 .btn.danger { border-color: #a04a4a; color: var(--bad); }
 .purge .ask { flex-basis: 100%; margin: 0; }
 .purge .done { color: var(--accent); }
+/* Il permesso facoltativo delle più schede (vedi help.js) */
+.permission { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 6px 0 16px; }
+.permission p { flex-basis: 100%; margin: 0; }
+.permission .done { color: var(--accent); }
 
 @media (max-width: 760px) {
   #layout { flex-direction: column; gap: 10px; }

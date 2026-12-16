@@ -194,6 +194,21 @@
   "helpContents": {
     "message": "Inhalt"
   },
+  "helpSearch": {
+    "message": "In der Hilfe suchen"
+  },
+  "helpSearchCount": {
+    "message": "$1 Treffer"
+  },
+  "helpSearchOne": {
+    "message": "1 Treffer"
+  },
+  "helpSearchNone": {
+    "message": "Keine Treffer"
+  },
+  "helpSearchKeys": {
+    "message": "Eingabe: nächster · Umschalt+Eingabe: vorheriger · Esc: löschen"
+  },
   "helpLink": {
     "message": "? Hilfe"
   },
@@ -235,6 +250,21 @@
   },
   "purgeEmpty": {
     "message": "Der Speicher war bereits leer."
+  },
+  "permissionTitle": {
+    "message": "Berechtigungen"
+  },
+  "permissionOn": {
+    "message": "Die Berechtigung für den Zugriff auf Websites, für die Aufnahme mehrerer Tabs, ist aktiv."
+  },
+  "permissionOff": {
+    "message": "Die Berechtigung für den Zugriff auf Websites ist nicht aktiv: Chrome fragt nur danach, wenn du mehrere Tabs auf einmal aufnimmst."
+  },
+  "permissionRemove": {
+    "message": "Berechtigung entfernen"
+  },
+  "permissionRemoved": {
+    "message": "Berechtigung entfernt. Chrome fragt erneut, wenn du das nächste Mal mehrere Tabs aufnimmst."
   },
   "popupDelay": {
     "message": "Verzögerung"
@@ -463,6 +493,9 @@
   },
   "copied": {
     "message": "Bild in die Zwischenablage kopiert"
+  },
+  "copiedReduced": {
+    "message": "Bild in die Zwischenablage kopiert, auf $1 × $2 Pixel verkleinert, damit andere Programme es annehmen. Für das Original nimm „Speichern“."
   },
   "objectCopied": {
     "message": "Objekt kopiert. Strg+V fügt es ein, Strg+Umschalt+C kopiert das Bild"
@@ -699,7 +732,7 @@
     "message": "$1 $2-Dateien, in einem Ordner"
   },
   "resultA4": {
-    "message": "eine $1-Datei pro A4-Blatt, in einem Ordner"
+    "message": "eine $1-Datei pro $2-Blatt, in einem Ordner"
   },
   "resultPdf": {
     "message": "1 PDF"
@@ -1209,7 +1242,7 @@
     "message": "Neu in $1:"
   },
   "newsText": {
-    "message": "„Speichern“ bietet „Nur was du siehst“, um den Teil einer langen Aufnahme, den du vor dir hast, sofort zu speichern, und bei der ganzen Seite kommen Seitenmenüs, die stehen bleiben, ganz heraus."
+    "message": "die ganze Seite mit einer Taste, Alt+P; Letter- und Legal-Blätter neben A4; und in der Hilfe eine Suche und ein Bereich, um die Berechtigung für mehrere Tabs zu entfernen."
   },
   "newsAll": {
     "message": "Alle Neuigkeiten"

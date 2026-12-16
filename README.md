@@ -8,14 +8,15 @@ on your computer. No account, no ads, no statistics.
 - **Languages:** English, Italiano, Español, Deutsch, Français
 
 This repository contains the source code of the version published on the Chrome Web Store. Each release is tagged
-with its version number (for example `v1.11`).
+with its version number (for example `v1.12`).
 
 ## What it does
 
 - **Capture** the visible area, a selection, a single element or the full page, even very long pages (captured in
   stages, with the option to continue where you stopped), web apps that scroll inside inner panels and side menus
   that stay put while the page scrolls. Also after a few seconds, to catch menus that close when you click, or
-  **several tabs at once** while you keep working.
+  **several tabs at once** while you keep working. **Alt+P** (Ctrl+Shift+P on a Mac) captures the full page of the
+  tab in front without opening the menu.
 - **Open** a PDF (also password-protected) or an image, from your computer or from a tab. The real text of the PDF
   comes along.
 - **Annotate:** shapes, arrows, speech bubbles, freehand pen, text, numbered steps, highlighter, eraser, crop.
@@ -23,12 +24,14 @@ with its version number (for example `v1.11`).
 - **Copy the real text** of a captured area, not a guess from the image: tables keep their columns, code keeps its
   indentation.
 - **Collection:** gather captures, PDF pages and images, reorder them, then save a single PDF or print. Images at their
-  original size or on A4 sheets; PDF weight full, light or sized for email.
-- **Save** as PNG, JPEG or searchable PDF, as separate images or A4 sheets, copy to the clipboard or print. Before
+  original size or on A4, Letter or Legal sheets; PDF weight full, light or sized for email.
+- **Save** as PNG, JPEG or searchable PDF, as separate images or A4, Letter or Legal sheets, copy to the clipboard
+  (very large images are reduced so that other programs accept them) or print. Before
   saving you choose what comes out: this image, the whole capture, the whole collection or only the images you tick.
   On a long capture, **Only what you see** saves straight away just the part in view, marks included.
 - **Side notes:** a notebook in Chrome's side panel. Select some text and press Alt+M: the note quotes it and
   remembers its page. Export the notes as a PDF or as Markdown.
+- **Help** in five languages, with a search box at the top.
 - **Verification tools** (optional, off by default): the SHA-256 fingerprint of every file you save, a stamp with the
   page address and the date and time of capture, and a page that checks whether a file still matches its fingerprint.
 
@@ -37,7 +40,9 @@ with its version number (for example `v1.11`).
 Picantex works entirely in your browser. It has no account, no ads and no analytics, and it does not connect to any
 service, its own or anyone else's. The only network request is one you ask for: downloading again, from the same
 site, a PDF or an image opened in a tab. It sees a page only when you call it, and only that tab; access to all sites
-is optional and Chrome asks for it only if you capture several tabs at once.
+is optional and Chrome asks for it only if you capture several tabs at once; the help has a box to remove it. It talks
+to one other extension only, Jumpy by DigitalBanzai: when Jumpy asks whether Picantex is installed, it answers just
+"yes" and its version number.
 
 Captures stay on your computer for 24 hours at most; the collection stays until you empty it. Side notes are kept
 only in Chrome's memory until you quit Chrome. With the verification tools off, the files you save do not reveal

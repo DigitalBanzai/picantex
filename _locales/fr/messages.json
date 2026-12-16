@@ -194,6 +194,21 @@
   "helpContents": {
     "message": "Sommaire"
   },
+  "helpSearch": {
+    "message": "Rechercher dans l'aide"
+  },
+  "helpSearchCount": {
+    "message": "$1 résultats"
+  },
+  "helpSearchOne": {
+    "message": "1 résultat"
+  },
+  "helpSearchNone": {
+    "message": "Aucun résultat"
+  },
+  "helpSearchKeys": {
+    "message": "Entrée : suivant · Maj+Entrée : précédent · Échap : effacer"
+  },
   "helpLink": {
     "message": "? Aide"
   },
@@ -235,6 +250,21 @@
   },
   "purgeEmpty": {
     "message": "Le stockage était déjà vide."
+  },
+  "permissionTitle": {
+    "message": "Autorisations"
+  },
+  "permissionOn": {
+    "message": "L'autorisation d'accéder aux sites, pour capturer plusieurs onglets, est active."
+  },
+  "permissionOff": {
+    "message": "L'autorisation d'accéder aux sites n'est pas active : Chrome ne la demande que si vous capturez plusieurs onglets à la fois."
+  },
+  "permissionRemove": {
+    "message": "Retirer l'autorisation"
+  },
+  "permissionRemoved": {
+    "message": "Autorisation retirée. Chrome la demandera de nouveau la prochaine fois que vous capturerez plusieurs onglets."
   },
   "popupDelay": {
     "message": "Retardateur"
@@ -463,6 +493,9 @@
   },
   "copied": {
     "message": "Image copiée dans le presse-papiers"
+  },
+  "copiedReduced": {
+    "message": "Image copiée dans le presse-papiers, réduite à $1 × $2 pixels pour que les autres programmes l'acceptent. Pour l'original, utilisez « Enregistrer »."
   },
   "objectCopied": {
     "message": "Objet copié. Ctrl+V le colle, Ctrl+Maj+C copie l'image"
@@ -699,7 +732,7 @@
     "message": "$1 fichiers $2, dans un dossier"
   },
   "resultA4": {
-    "message": "un fichier $1 par feuille A4, dans un dossier"
+    "message": "un fichier $1 par feuille $2, dans un dossier"
   },
   "resultPdf": {
     "message": "1 PDF"
@@ -1209,7 +1242,7 @@
     "message": "Nouveautés de la $1 :"
   },
   "newsText": {
-    "message": "« Enregistrer » propose « Seulement ce que vous voyez », pour enregistrer aussitôt la partie d'une longue capture que vous avez sous les yeux, et en page entière les menus latéraux qui restent en place sortent en entier."
+    "message": "la page entière avec une touche, Alt+P ; les feuilles Letter et Legal à côté de l'A4 ; et dans l'aide, une recherche et un encadré pour retirer l'autorisation des onglets multiples."
   },
   "newsAll": {
     "message": "Toutes les nouveautés"

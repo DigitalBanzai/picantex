@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extName__",
   "short_name": "Picantex",
-  "version": "1.11",
+  "version": "1.12",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
   "minimum_chrome_version": "121",
@@ -44,6 +44,13 @@
         "mac": "Alt+Shift+M"
       },
       "description": "__MSG_pageNoteSideCommand__"
+    },
+    "capture-full": {
+      "suggested_key": {
+        "default": "Alt+P",
+        "mac": "MacCtrl+Shift+P"
+      },
+      "description": "__MSG_menuFull__"
     }
   },
   "sandbox": {

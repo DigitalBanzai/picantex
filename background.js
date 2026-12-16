@@ -119,6 +119,19 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   // </notes>
 });
 
+// Jumpy, la rassegna stampa di DigitalBanzai, chiede «ci sei?» per proporre «Catturalo con Picantex» accanto a un
+// articolo (decisione di Radu del 12/12/2026, tramite Pepe). Si risponde solo a Jumpy, con il numero di versione e
+// nient'altro; alle altre estensioni niente, perché non sappiano nemmeno che Picantex è installato. Le pagine web non
+// possono scrivere qui (manca externally_connectable). Nessun permesso, nessun dato che esce dal computer.
+const JUMPY_IDS = new Set([
+  'neecmgbdldaomgfaapnbcgpjkgdchhpp', // Jumpy non impacchettato di Radu (cartella Progettazione-Software/Jumpy-rassegna)
+  // l'id dello store di Jumpy, quando sarà pubblicato
+]);
+chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
+  if (message?.type !== 'jumpy-hello' || !JUMPY_IDS.has(sender.id)) return;
+  sendResponse({ picantex: true, version: chrome.runtime.getManifest().version });
+});
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'capture') {
     // Richiesta dal popup: scheda e modalità scelte dall'utente
@@ -1138,6 +1151,9 @@ function panelNote(tab, quote) {
 // fascia Dossier, a margine senza.
 chrome.commands.onCommand.addListener((command, tab) => {
   if (command === 'add-side-note' && tab) addSideNote(tab);
+  // Alt+P (Ctrl+Maiusc+P su Mac): la pagina intera della scheda davanti, come dal menu dell'icona (1.12, deciso il 28/11;
+  // Alt+Maiusc+P Chrome non lo accetta come tasto proposto). Vale come un clic sull'icona: accesso solo a questa scheda
+  if (command === 'capture-full' && tab) capture('full', tab);
 });
 
 // </notes>

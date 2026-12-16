@@ -63,8 +63,8 @@
   <h2>Saving, copying, printing</h2>
   <ul>
     <li><b>Save</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) in the format chosen next to it: PNG, JPEG or PDF. Picantex always asks where to save. If you only see part of the image, <b>Save</b> also offers <b>Only what you see</b>: it saves the part in front of you straight away, marks included, and the image in the editor stays whole.</li>
-    <li><b>Copy</b> (<kbd>Ctrl</kbd>+<kbd>C</kbd> with no mark selected) puts the image on the clipboard, to paste into an email or a document.</li>
-    <li><b>Print</b> (<kbd>Ctrl</kbd>+<kbd>P</kbd>) prints the image on A4 sheets; a long capture continues over several sheets.</li>
+    <li><b>Copy</b> (<kbd>Ctrl</kbd>+<kbd>C</kbd> with no mark selected) puts the image on the clipboard, to paste into an email or a document. A huge image (over about 25 million pixels) is copied reduced, so that other programs accept it; for the original, use <b>Save</b>.</li>
+    <li><b>Print</b> (<kbd>Ctrl</kbd>+<kbd>P</kbd>) prints the image on A4 sheets; a long capture continues over several sheets. If you chose Letter or Legal in <b>Size</b>, in the <b>Save</b> menu, it prints on those sheets.</li>
   </ul>
 </section>
 
@@ -75,13 +75,14 @@
     <li>The collection button, at the top next to <b>Save</b> and the format, shows how many images it holds and opens its panel on the right. The panel is for managing the collection; to save or print it, use <b>Save</b> and <b>Print</b> at the top.</li>
     <li><b>Add this image</b> puts the editor's image into the collection as it is, annotations included. From then on, the open image is the one in the collection.</li>
     <li>You can also add images or PDFs from your computer, or drag them onto the panel.</li>
+    <li>If the collection already has images when new ones arrive (a long capture, several tabs, the pages of a PDF), the new ones go at the end and the notice offers <b>Keep only these</b>: after asking you, it removes the images that were there before, which cannot be recovered.</li>
     <li>The pages of a PDF go into the collection in an instant, even hundreds, one image per page: Picantex keeps the PDF only once and draws each image when needed (the thumbnail when it appears, the full image when you open, save or print it). While many images are being saved, the notice shows how far along it is and how long is left, and <b>Stop</b> interrupts it.</li>
     <li>Drag the images to change their order.</li>
     <li>To fix an image, double-click it or drag it onto the work area: it reopens in the editor, highlighted in the panel. The <b>Save changes to image N</b> button stays off until you change something; when it lights up, it saves your changes in place of the previous image and turns off again. Below it, <b>as new</b> instead adds the edited image at the end, leaving the previous one as it was.</li>
     <li>On the thumbnails, the <b>orange pencil</b> marks images with changes not yet saved in the collection, even if you are editing them in another editor tab.</li>
     <li>When the collection has images, <b>Save</b> at the top asks what to save: <b>just this image</b>, <b>the whole collection</b>, or <b>choose images</b>: tick in the panel the ones you need now, while the collection stays as it was. <b>Print</b> asks what to print in the same way.</li>
     <li>In the <b>Save</b> menu you also choose the <b>PDF weight</b>. <b>Full</b>: faithful images. <b>Light</b>: JPEG images, a much smaller file (often a third or less; with many photos the gain is smaller), barely less sharp, and the text stays searchable. <b>For email</b>: light and, if that is not enough, with fewer pixels, as much as needed to stay around 7.5 MB, so the attachment gets through even the strictest inboxes. It never goes below the sharpness of a normal screen: if that is not enough, the notice tells you, and a file transfer service is the better way to send it. If you save a PDF over 10 MB, the notice offers <b>Save for email</b>, just that once.</li>
-    <li>With <b>PNG</b> or <b>JPEG</b> chosen next to <b>Save</b>, the collection is saved as PNG or JPEG files, one per image, in a new folder named with the date and time. With <b>Size: A4</b>, in the <b>Save</b> menu, each image is split into A4 sheets, cut between lines of text: files that are easy to read on a phone, send in a chat or paste into a document. With PDF, A4 lays the pages out on A4 sheets.</li>
+    <li>With <b>PNG</b> or <b>JPEG</b> chosen next to <b>Save</b>, the collection is saved as PNG or JPEG files, one per image, in a new folder named with the date and time. With <b>Size: A4</b>, in the <b>Save</b> menu, each image is split into A4 sheets, cut between lines of text: files that are easy to read on a phone, send in a chat or paste into a document. With PDF, A4 lays the pages out on A4 sheets. Instead of A4 you can choose the US sheets <b>Letter</b> and <b>Legal</b>.</li>
     <li>A very long page goes into the collection in several <b>parts</b>, which remain a single capture: at the top of the editor you see "Part 1 of 5", and in <b>Save</b> and <b>Print</b> the <b>whole capture</b> item takes them all together. Each <b>Save</b> item says underneath, in small print, what comes out: how many files and of what type.</li>
   </ul>
   <p>The images stay on your computer until you empty the collection, even if you close Chrome. <b>Empty the collection</b> first says what happens to the open image: if it is part of the collection (one of its images or a part of a long capture) it goes too and the editor is left empty; if not it stays, and you can still save it. For 15 seconds afterwards, <b>Undo</b> puts everything back as it was, including the marks on the open image; meanwhile you can keep working. After the 15 seconds the images cannot be recovered: Picantex keeps no copies.</p>
@@ -134,10 +135,13 @@
   <p>Picantex works entirely on your computer.</p>
   <ul>
     <li>No account, no advertising, no analytics. Picantex does not connect to any service, its own or anyone else's. The only network request is the one you ask for, when you open in Picantex a PDF or an image shown in a tab: the file is downloaded again from the same site, as the tab would do.</li>
+    <li>It talks to one other extension only: <b>Jumpy</b>, another DigitalBanzai extension. When Jumpy asks whether Picantex is installed (to offer you to capture an article), Picantex answers only «yes» and its version number; it does not answer any other extension, and nothing leaves the computer.</li>
     <li>It sees a page only when you click its icon or its right-click menu, or use the margin note shortcut, and only that tab. The exception is <b>capturing several tabs</b>: to enter the selected tabs without a click on each, the first time Chrome asks you for permission to access sites. Picantex uses it only when you capture several tabs, and only on the tabs you selected; you can remove it at any time from Chrome's extensions page. If you don't grant it, everything else works as before.</li>
     <li>It remembers five settings (the language, the inner-sections switch, whether you have read the notice about PDFs, whether the verification tools are on, whether to keep working while it captures several tabs) and five interface conveniences: the last save format, the collection's layout, whether its panel was open, whether you have closed the news of the latest update and where the invitation to rate Picantex stands (how many saves, whether you have seen or dismissed it).</li>
     <li>The only code not written for Picantex is Mozilla's PDF.js, isolated and without network access.</li>
+    <li>Picantex's code is open source, under the GPL-3.0 licence: anyone can read it and check these promises on <a href="https://github.com/DigitalBanzai/picantex" target="_blank" rel="noopener">GitHub</a>.</li>
   </ul>
+  <div class="permission"></div>
   <p><b>Where your work stays.</b> Captures and the collection's images are kept in an internal Chrome storage on your computer, reserved for Picantex. It is a temporary holding place, not an archive to keep:</p>
   <ul>
     <li>annotations are not saved by themselves: if you close the editor tab without saving, Chrome asks you to confirm, but then they are lost;</li>
@@ -184,6 +188,7 @@
       <tr><td><kbd>Shift</kbd> while drawing</td><td>Squares, circles, 45° lines</td></tr>
       <tr><td><kbd>Shift</kbd>+click with steps</td><td>A sub-step</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>M</kbd> on a page (on a Mac <kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>)</td><td>Margin note, in the side panel, with the selected text</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>P</kbd> on a page (on a Mac <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>)</td><td>Full page of the tab in front, without opening the menu</td></tr>
       <tr><td><kbd>F6</kbd>, more than once if needed</td><td>Moves the keyboard through the parts of the browser, up to the note in the panel</td></tr>
     </tbody>
   </table>

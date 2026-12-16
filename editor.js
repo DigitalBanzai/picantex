@@ -1,5 +1,5 @@
 // Editor: mostra la schermata catturata e gestisce strumenti, ritaglio e salvataggio.
-import { addToDocument, announceEditing, choosePages, drawDocument, keepOnlyNew, pageCount, pageLayout, partsOf, printCaptureParts, printDocument, printImages, removeOldPages, saveCaptureParts, saveDocumentImages, saveDocumentPdf, saveImageSheets, setPageLayout, setupDocument, toggleDocument } from './document.js';
+import { SHEET_NAMES, addToDocument, announceEditing, choosePages, drawDocument, keepOnlyNew, pageCount, pageLayout, partsOf, printCaptureParts, printDocument, printImages, removeOldPages, saveCaptureParts, saveDocumentImages, saveDocumentPdf, saveImageSheets, setPageLayout, setupDocument, sheetLayout, toggleDocument } from './document.js';
 import { buildFileName, compose, download, encode, fileSize, pdfWeight, setPdfWeight, weighedPdf, weightNotice } from './export.js';
 import { buildBase } from './frames.js';
 import { loadLanguage, localizePage, saveLanguage, t } from './i18n.js';
@@ -1624,15 +1624,16 @@ async function withBusy(message, task) {
 // weight: { light, shrink } per il PDF («Ottimizza» com'è nel pannello); un PDF pesante, l'avviso propone di rifarlo
 // più leggero (vedi weightNotice in export.js)
 // area: «Solo ciò che vedi» (vedi seenPart): si salva solo quel pezzo, e l'immagine nell'editor non risulta salvata
-function exportImage(a4 = false, weight = pdfWeight(), area = null) {
-  if (a4 && formatSelect.value !== 'pdf' && !area) {
+// sheet: il foglio scelto ('a4', 'letter', 'legal'), o false per la misura originale
+function exportImage(sheet = false, weight = pdfWeight(), area = null) {
+  if (sheet && formatSelect.value !== 'pdf' && !area) {
     if (busy || !state.base) return undefined;
     commitText();
     const snapshot = history.stack[history.index];
     return saveImageSheets(compose(state), state.unit, state.meta, formatSelect.value, () => {
       markSaved(snapshot);
       keptSomewhere = true;
-    });
+    }, sheet);
   }
   return withBusy(t('preparing'), async () => {
     const format = formatSelect.value;
@@ -1650,7 +1651,7 @@ function exportImage(a4 = false, weight = pdfWeight(), area = null) {
     const stamped = verify && stampOn;
     if (stamped) ({ canvas: image, words } = addStamp(image, state.meta, state.unit, words));
     const make = async (options) => {
-      const made = await encode(image, format, state.unit, words, stamped ? pdfInfo(state.meta) : undefined, { ...options, a4 });
+      const made = await encode(image, format, state.unit, words, stamped ? pdfInfo(state.meta) : undefined, { ...options, a4: sheet });
       return stamped ? embedStamp(made, format, state.meta) : made;
     };
     // Il PDF con il peso scelto nella tendina («Per email» può rifarlo con meno pixel); le immagini come sono
@@ -1658,7 +1659,7 @@ function exportImage(a4 = false, weight = pdfWeight(), area = null) {
     // Da qui in poi è aperta la finestra di salvataggio: l'avviso "preparo il file" non serve più
     hideToast();
     const name = await download(blob, buildFileName(format, verify ? state.meta.url : ''));
-    const notice = name && format === 'pdf' && weightNotice(blob.size, weight, shrunk, (next) => exportImage(a4, next));
+    const notice = name && format === 'pdf' && weightNotice(blob.size, weight, shrunk, (next) => exportImage(sheet, next));
     if (notice) toast(`${t('saved')} · ${fileSize(blob.size)} · ${notice.note}`, notice.action ? 30000 : 12000, notice.action);
     else toast(name ? `${t('saved')} · ${fileSize(blob.size)}` : t('saveCancelled'));
     // Un pezzo salvato non mette al sicuro l'immagine intera: le modifiche restano da salvare
@@ -1722,11 +1723,11 @@ function drawSaveMenu() {
   const format = formatSelect.value;
   const pdf = format === 'pdf';
   const name = formatSelect.selectedOptions[0].textContent;
-  const a4 = pageLayout() === 'a4';
+  const sheet = sheetLayout();
   const number = (n) => n.toLocaleString(document.documentElement.lang || undefined);
   // Editor vuoto (la raccolta aperta dal menu dell'icona): si salva solo dalla raccolta
-  const single = !state.base ? '' : pdf ? t('resultPdf') : a4 ? t('resultA4', name) : t('resultFile', name, number(state.crop.w), number(state.crop.h));
-  const several = (n) => (pdf ? t('resultPdf') : a4 ? t('resultA4', name) : t('resultFiles', n, name));
+  const single = !state.base ? '' : pdf ? t('resultPdf') : sheet ? t('resultA4', name, SHEET_NAMES[sheet]) : t('resultFile', name, number(state.crop.w), number(state.crop.h));
+  const several = (n) => (pdf ? t('resultPdf') : sheet ? t('resultA4', name, SHEET_NAMES[sheet]) : t('resultFiles', n, name));
   const parts = partsOf(state.meta.docPage);
   const items = [];
   if (parts) {
@@ -1752,7 +1753,7 @@ function drawSaveMenu() {
   if (count) items.push({ save: 'choose', icon: 'choose', label: t('saveChooseImages'), result: '' });
   $('#save-items').replaceChildren(...items.map((item) => outputButton(item, 'save')));
   for (const button of document.querySelectorAll('#save-size [data-size]')) {
-    button.setAttribute('aria-pressed', String(button.dataset.size === (a4 ? 'a4' : 'original')));
+    button.setAttribute('aria-pressed', String(button.dataset.size === pageLayout()));
   }
   $('#save-weight').hidden = !pdf;
   for (const button of document.querySelectorAll('#save-weight [data-weight]')) {
@@ -1811,8 +1812,8 @@ $('#save-menu').addEventListener('click', (e) => {
   closeDropdown();
   const format = formatSelect.value;
   commitText();
-  if (choice === 'image') exportImage(pageLayout() === 'a4');
-  else if (choice === 'visible') exportImage(format === 'pdf' && pageLayout() === 'a4', pdfWeight(), saveMenuArea);
+  if (choice === 'image') exportImage(sheetLayout());
+  else if (choice === 'visible') exportImage(format === 'pdf' && sheetLayout(), pdfWeight(), saveMenuArea);
   else if (choice === 'capture') saveCaptureParts(state.meta.docPage, format);
   else if (choice === 'document') {
     if (format === 'pdf') saveDocumentPdf();
@@ -1995,11 +1996,30 @@ async function linkPage(pageId) {
   if (capture) await saveCapture({ ...capture, docPage: pageId });
 }
 
+// Oltre questa misura molti programmi rifiutano un'immagine incollata (Google Docs sopra circa 25 milioni di pixel):
+// la copia negli appunti si riduce quanto basta e l'avviso lo dice; i file salvati restano interi (deciso il 28/11)
+const CLIPBOARD_MAX_PIXELS = 25e6;
+
 function copyImage() {
   return withBusy(t('copying'), async () => {
-    const png = encode(compose(state), 'png');
+    let image = compose(state);
+    const pixels = image.width * image.height;
+    const reduced = pixels > CLIPBOARD_MAX_PIXELS;
+    if (reduced) {
+      const k = Math.sqrt(CLIPBOARD_MAX_PIXELS / pixels);
+      const small = document.createElement('canvas');
+      small.width = Math.max(1, Math.floor(image.width * k));
+      small.height = Math.max(1, Math.floor(image.height * k));
+      const g = small.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(image, 0, 0, small.width, small.height);
+      image = small;
+    }
+    const png = encode(image, 'png');
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-    toast(t('copied'));
+    const number = (n) => n.toLocaleString(document.documentElement.lang || undefined);
+    if (reduced) toast(t('copiedReduced', number(image.width), number(image.height)), 10000);
+    else toast(t('copied'));
   });
 }
 

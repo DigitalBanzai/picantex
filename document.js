@@ -2,7 +2,7 @@
 // solo PDF o stamparle insieme. Le pagine stanno nell'archivio locale finché non le toglie lui.
 import { download, encode, fileSize, pdfWeight, timeStamp, weighedPdf, weightNotice } from './export.js';
 import { t } from './i18n.js';
-import { POINTS_PER_CSS_PIXEL, imagesToPdf, paginate } from './pdf.js';
+import { POINTS_PER_CSS_PIXEL, imagesToPdf, paginate, sheetOf } from './pdf.js';
 import { countSave } from './rating.js';
 import { createReader, laneCount, timeLeft } from './pdf-reader.js';
 import { clearPages, deletePage, keepOnlyPages, loadPages, loadSource, loadSources, orderPages, removePages, saveSource, savePage, savePages, setPageThumb } from './store.js';
@@ -25,10 +25,16 @@ let pages = [];
 let working = false;
 let chosen = null; // mentre si scelgono le pagine da salvare: gli id di quelle spuntate
 
-// La misura: «original» (ogni immagine com'è) o «a4» (PDF su fogli A4, immagini divise nei fogli A4 tagliati fra le
-// righe). Si sceglie nella tendina di Salva e vale per tutti i salvataggi, in ogni scheda.
-export const pageLayout = () => (localStorage.getItem('layout') === 'a4' ? 'a4' : 'original');
-export const setPageLayout = (layout) => localStorage.setItem('layout', layout === 'a4' ? 'a4' : 'original');
+// La misura: «original» (ogni immagine com'è) o un foglio, «a4», «letter» o «legal» (US Letter e Legal dalla 1.12):
+// PDF su quei fogli, immagini divise nei fogli tagliati fra le righe, stampa su quei fogli. Si sceglie nella tendina
+// di Salva e vale per tutti i salvataggi, in ogni scheda.
+const SHEET_LAYOUTS = ['a4', 'letter', 'legal'];
+export const pageLayout = () => (SHEET_LAYOUTS.includes(localStorage.getItem('layout')) ? localStorage.getItem('layout') : 'original');
+export const setPageLayout = (layout) => localStorage.setItem('layout', SHEET_LAYOUTS.includes(layout) ? layout : 'original');
+// Il foglio scelto, oppure false con la misura originale
+export const sheetLayout = () => (pageLayout() === 'original' ? false : pageLayout());
+// Come si chiama il foglio nei testi (uguale in tutte le lingue)
+export const SHEET_NAMES = { a4: 'A4', letter: 'Letter', legal: 'Legal' };
 
 // Quante pagine ha il documento (per la scelta al salvataggio nell'editor)
 export const pageCount = () => pages.length;
@@ -748,17 +754,18 @@ function saveImages(selection, format) {
     canvas: () => sources[index].canvas(),
     unit: page.unit,
     meta: { url: page.url, title: page.title, captured: page.captured ?? page.created },
-  })), format, pageLayout() === 'a4');
+  })), format, sheetLayout());
 }
 
-// L'immagine dell'editor divisa nei fogli A4, un file ciascuno (vedi la tendina di Salva con «Misura: A4»).
+// L'immagine dell'editor divisa nei fogli scelti, un file ciascuno (vedi la tendina di Salva con «Misura»).
 // saved(): quando i file sono salvati, per dire all'editor che l'immagine è al sicuro.
-export function saveImageSheets(canvas, unit, meta, format, saved) {
-  return saveImageItems([{ canvas: async () => canvas, unit, meta }], format, true, saved);
+export function saveImageSheets(canvas, unit, meta, format, saved, sheet = 'a4') {
+  return saveImageItems([{ canvas: async () => canvas, unit, meta }], format, sheet, saved);
 }
 
-// Il lavoro comune: items [{ canvas(), unit, meta }], ognuno intero o diviso nei fogli A4 (a4)
-function saveImageItems(items, format, a4, saved = null) {
+// Il lavoro comune: items [{ canvas(), unit, meta }], ognuno intero o diviso nei fogli (sheet: 'a4', 'letter',
+// 'legal', oppure false)
+function saveImageItems(items, format, sheet, saved = null) {
   if (!items.length) return undefined;
   return work(t('preparing'), async () => {
     // La finestra della cartella si apre solo subito dopo il clic: prima di tutto il resto
@@ -786,9 +793,9 @@ function saveImageItems(items, format, a4, saved = null) {
       if (stopped) break;
       editor.toast(t('docSavingImages', index + 1, items.length), 60000, stop);
       const canvas = await item.canvas();
-      // I fogli A4 della pagina, oppure la pagina intera
-      const pieces = a4
-        ? paginate(canvas, item.unit / POINTS_PER_CSS_PIXEL).slices.map(({ top, rows }) => {
+      // I fogli della pagina, oppure la pagina intera
+      const pieces = sheet
+        ? paginate(canvas, item.unit / POINTS_PER_CSS_PIXEL, sheet).slices.map(({ top, rows }) => {
           const piece = document.createElement('canvas');
           piece.width = canvas.width;
           piece.height = rows;
@@ -870,7 +877,7 @@ function savePdf(selection = pages, done = null, weight = pdfWeight()) {
       // «Per email» può rifarlo una seconda volta con meno pixel: ogni giro riparte con le sue immagini
       made = await weighedPdf((options) => {
         started = Date.now();
-        return imagesToPdf(ahead(selection.map((page) => sourceOf(page, stamped))), pageLayout() === 'a4',
+        return imagesToPdf(ahead(selection.map((page) => sourceOf(page, stamped))), sheetLayout(),
           stamped ? documentPdfInfo() : null, { ...options, onImage });
       }, weight);
     } catch (error) {
@@ -910,13 +917,25 @@ function printPages(selection) {
 export const printDocument = () => printPages(pages);
 export const printCaptureParts = (id) => printPages(partsOf(id) || []);
 
-// Stampa le immagini su fogli A4, impaginate come nel PDF: [{ canvas, pixelsPerPoint }]
+// Stampa le immagini sui fogli scelti nella tendina di Salva (A4 se la misura è «Originale»: si stampa su fogli),
+// impaginate come nel PDF: [{ canvas, pixelsPerPoint }]
 export function printImages(images) {
   return work(t('printing'), async () => {
     clearSheets();
+    const sheet = sheetLayout() || 'a4';
+    const paper = sheetOf(sheet);
+    // La misura del foglio per Chrome e per ogni foglio della stampa (vedi @page in editor.css)
+    let size = document.getElementById('print-size');
+    if (!size) {
+      size = document.createElement('style');
+      size.id = 'print-size';
+      document.head.append(size);
+    }
+    size.textContent = `@page { size: ${paper.width}pt ${paper.height}pt; margin: 0; }
+      @media print { .sheet { width: ${paper.width}pt; height: ${paper.height}pt; padding: ${paper.margin}pt; } }`;
     for (const image of images) {
       const canvas = typeof image.canvas === 'function' ? await image.canvas() : image.canvas;
-      const { scale, slices } = paginate(canvas, image.pixelsPerPoint);
+      const { scale, slices } = paginate(canvas, image.pixelsPerPoint, sheet);
       for (const { top, rows } of slices) {
         const piece = new OffscreenCanvas(canvas.width, rows);
         piece.getContext('2d').drawImage(canvas, 0, -top);
