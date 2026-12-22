@@ -2,6 +2,7 @@
 // solo PDF o stamparle insieme. Le pagine stanno nell'archivio locale finché non le toglie lui.
 import { download, encode, fileSize, pdfWeight, timeStamp, weighedPdf, weightNotice } from './export.js';
 import { t } from './i18n.js';
+import { linkListImages, linkListOn, linksOn } from './links.js';
 import { POINTS_PER_CSS_PIXEL, imagesToPdf, paginate, sheetOf } from './pdf.js';
 import { countSave } from './rating.js';
 import { createReader, laneCount, timeLeft } from './pdf-reader.js';
@@ -431,13 +432,16 @@ function thumbnail(canvas) {
 // Mette una pagina in fondo al documento. image: l'immagine da cui fare la miniatura;
 // blob: il file che la contiene; unit: i suoi pixel per pixel CSS; words: il testo che vi si legge,
 // che nel PDF diventa cercabile; captured: quando è stata catturata o aperta (vedi verify.js).
-async function appendPage(image, blob, unit, title = '', url = '', words = [], captured = Date.now()) {
+// ads: quante pubblicità ha nascosto «Senza pubblicità» nella cattura (il timbro lo dichiara)
+// links: i link che vi si vedono (vedi links.js)
+async function appendPage(image, blob, unit, title = '', url = '', words = [], captured = Date.now(), ads = undefined, links = []) {
   const id = crypto.randomUUID();
   await savePage({
     id,
     order: Date.now(), // dopo tutte le altre, anche se sono state riordinate
     created: Date.now(),
     captured,
+    ads,
     blob,
     thumb: await thumbnail(image),
     width: image.width,
@@ -446,6 +450,7 @@ async function appendPage(image, blob, unit, title = '', url = '', words = [], c
     title,
     url,
     words,
+    links,
   });
   return id;
 }
@@ -468,8 +473,8 @@ function appendOpenImage() {
   return work(t('docAdding'), async () => {
     const canvas = editor.image();
     const snapshot = editor.snapshot(); // lo stato che finisce nella raccolta
-    const { title, url, captured } = editor.meta();
-    const id = await appendPage(canvas, await encode(canvas, 'png'), editor.unit(), title, url, editor.words(), captured);
+    const { title, url, captured, ads } = editor.meta();
+    const id = await appendPage(canvas, await encode(canvas, 'png'), editor.unit(), title, url, editor.words(), captured, ads, editor.links());
     await editor.linkPage(id);
     editor.markSaved(snapshot); // l'immagine annotata è al sicuro nella raccolta
     await changed();
@@ -490,6 +495,7 @@ function updatePage(page) {
       height: canvas.height,
       unit: editor.unit(),
       words: editor.words(),
+      links: editor.links(),
     });
     editor.markSaved(snapshot);
     await changed();
@@ -695,7 +701,7 @@ async function emptyDocument() {
 // Immagine di una pagina, pronta per il PDF o la stampa; viene preparata solo quando serve.
 // stamped: con il timbro della pagina sotto l'immagine (vedi verify.js), anche nel testo del PDF.
 function sourceOf(page, stamped = false) {
-  const layout = stamped && stampLayout(page.width, page.unit, { url: page.url, title: page.title, captured: page.captured ?? page.created });
+  const layout = stamped && stampLayout(page.width, page.unit, { url: page.url, title: page.title, captured: page.captured ?? page.created, ads: page.ads });
   if (isLight(page)) {
     // Il testo di una pagina leggera arriva con la sua immagine
     let words = [];
@@ -717,6 +723,7 @@ function sourceOf(page, stamped = false) {
   return {
     pixelsPerPoint: page.unit / POINTS_PER_CSS_PIXEL,
     words: layout ? [...(page.words || []), ...stampWords(layout, page.height)] : page.words,
+    links: linksOn() ? page.links || [] : [],
     canvas: async () => {
       const bitmap = await createImageBitmap(page.blob);
       const canvas = document.createElement('canvas');
@@ -753,7 +760,7 @@ function saveImages(selection, format) {
   return saveImageItems(selection.map((page, index) => ({
     canvas: () => sources[index].canvas(),
     unit: page.unit,
-    meta: { url: page.url, title: page.title, captured: page.captured ?? page.created },
+    meta: { url: page.url, title: page.title, captured: page.captured ?? page.created, ads: page.ads },
   })), format, sheetLayout());
 }
 
@@ -877,7 +884,11 @@ function savePdf(selection = pages, done = null, weight = pdfWeight()) {
       // «Per email» può rifarlo una seconda volta con meno pixel: ogni giro riparte con le sue immagini
       made = await weighedPdf((options) => {
         started = Date.now();
-        return imagesToPdf(ahead(selection.map((page) => sourceOf(page, stamped))), sheetLayout(),
+        // In fondo, se si vuole, l'elenco dei link di tutte le immagini, divisi per immagine (vedi links.js)
+        const list = linkListOn() ? linkListImages(selection.map((page) => ({
+          label: t('linkListImage', String(pages.indexOf(page) + 1)), links: page.links || [],
+        })), linksOn()) : [];
+        return imagesToPdf([...ahead(selection.map((page) => sourceOf(page, stamped))), ...list], sheetLayout(),
           stamped ? documentPdfInfo() : null, { ...options, onImage });
       }, weight);
     } catch (error) {

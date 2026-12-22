@@ -38,6 +38,12 @@
   "popupPanelsTitle": {
     "message": "Für Web-Apps, bei denen die Seite stillsteht und ein Abschnitt darin scrollt: Ist der Schalter an, erfassen „Ganze Seite“ und „Element“ diesen Abschnitt vollständig"
   },
+  "popupNoAds": {
+    "message": "Ohne Werbung"
+  },
+  "popupNoAdsTitle": {
+    "message": "Blendet Werbung nur in der Aufnahme aus: Die Seite bleibt, wie sie ist"
+  },
   "popupStop": {
     "message": "Aufnahme stoppen"
   },
@@ -121,6 +127,9 @@
   },
   "stampOpened": {
     "message": "Geöffnet am $1"
+  },
+  "stampAdsHidden": {
+    "message": "Werbung während der Aufnahme ausgeblendet"
   },
   "fpTitle": {
     "message": "Fingerabdruck der Datei (SHA-256)"
@@ -221,6 +230,9 @@
   "hintPanels": {
     "message": "Für Web-Apps, bei denen die Seite stillsteht und nur ein Teil scrollt, etwa ein Posteingang oder ein Chat: Ist der Schalter an, erfassen „Ganze Seite“ und „Element“ diesen Teil vollständig."
   },
+  "hintNoAds": {
+    "message": "Ist der Schalter an, blendet Picantex Werbung während der Aufnahme aus: Im Bild und im PDF schließt sich der Text dort, wo sie war. Die Seite lädt wie gewohnt und ist gleich danach wieder wie vorher. Mit eingeschalteten Prüfwerkzeugen vermerkt es der Stempel."
+  },
   "hintVerify": {
     "message": "Der Fingerabdruck beweist, dass sich die Datei seit dem Speichern nicht verändert hat; der Stempel sagt, woher das Bild stammt und wann es erfasst wurde. Sie bescheinigen nicht, dass der Inhalt wahr ist."
   },
@@ -272,6 +284,9 @@
   "popupRestricted": {
     "message": "Auf dieser Seite erlaubt Chrome nur den sichtbaren Bereich."
   },
+  "popupSplitHint": {
+    "message": "Auf dieser Hälfte der geteilten Ansicht erlaubt Chrome nur den sichtbaren Bereich. Um die andere Hälfte aufzunehmen, klicke zuerst darauf und dann auf das Picantex-Symbol."
+  },
   "popupDelayTitle": {
     "message": "Erfasst den sichtbaren Bereich nach ein paar Sekunden. Für Menüs und Hinweise, die sich schließen, wenn du woanders klickst: Öffne sie auf der Seite, bevor die Zeit abläuft"
   },
@@ -292,6 +307,12 @@
   },
   "notePanelsOff": {
     "message": "Hier scrollt der Inhalt in einem Abschnitt der Seite, deshalb wurde nur ein Teil davon erfasst. Um alles zu erfassen, schalte im Picantex-Menü „Innere Abschnitte mitscrollen“ ein."
+  },
+  "adsHiddenOne": {
+    "message": "1 Werbeanzeige während der Aufnahme ausgeblendet. Fehlt etwas, schalte „Ohne Werbung“ aus und nimm erneut auf."
+  },
+  "adsHidden": {
+    "message": "$1 Werbeanzeigen während der Aufnahme ausgeblendet. Fehlt etwas, schalte „Ohne Werbung“ aus und nimm erneut auf."
   },
   "errorTabChanged": {
     "message": "Aufnahme unterbrochen, der Tab ist nicht mehr im Vordergrund."
@@ -328,6 +349,30 @@
   },
   "formatTitle": {
     "message": "Dateiformat"
+  },
+  "pdfLinks": {
+    "message": "Anklickbare Links"
+  },
+  "pdfLinksTitle": {
+    "message": "Im PDF bleiben die Links der Seite anklickbar, auch E-Mail-Adressen. Die Adressen landen im PDF, auch wenn sie nicht ausgeschrieben sind"
+  },
+  "pdfLinkList": {
+    "message": "Liste der Links am Ende"
+  },
+  "pdfLinkListTitle": {
+    "message": "Am Ende des PDFs die Liste aller Links der Aufnahme, mit Text und vollständiger Adresse, zum Lesen und Drucken"
+  },
+  "linkListTitle": {
+    "message": "Links der Aufnahme"
+  },
+  "linkListIntro": {
+    "message": "Jeder Link, der in der Aufnahme zu sehen ist, mit vollständiger Adresse. Links unter Unschärfen und Abdeckungen fehlen."
+  },
+  "linkListImage": {
+    "message": "Bild $1"
+  },
+  "linkListNoText": {
+    "message": "(ohne Text)"
   },
   "copy": {
     "message": "Kopieren"
@@ -472,6 +517,90 @@
   },
   "menuDelete": {
     "message": "Objekt löschen"
+  },
+  "markMoreTitle": {
+    "message": "Optionen dieser Markierung"
+  },
+  "markDuplicate": {
+    "message": "Duplizieren"
+  },
+  "markCustomColor": {
+    "message": "Andere Farbe"
+  },
+  "editableOn": {
+    "message": "Bearbeitbar speichern"
+  },
+  "editableButton": {
+    "message": "Bearbeitbar speichern: Die gespeicherte Datei enthält auch das Original und die Markierungen, die sich beim erneuten Öffnen in Picantex ändern lassen"
+  },
+  "editableAskTitle": {
+    "message": "Eine bearbeitbare Datei speichern?"
+  },
+  "editableWarning": {
+    "message": "Hinweis: In die Datei legt Picantex auch das Originalbild ohne Markierungen und die Liste der Anmerkungen. Wer die Datei hat, kann unter Unschärfen und Abdeckungen sehen: Die Privatsphäre kann gefährdet sein."
+  },
+  "editableWeight": {
+    "message": "Die Datei ist etwa doppelt so groß."
+  },
+  "editableScopeCapture": {
+    "message": "Nur für diese Aufnahme"
+  },
+  "editableScopeSession": {
+    "message": "Bis Chrome geschlossen wird"
+  },
+  "editableEnable": {
+    "message": "Einschalten"
+  },
+  "editableCancel": {
+    "message": "Abbrechen"
+  },
+  "editableSave": {
+    "message": "Bearbeitbar speichern"
+  },
+  "editableNoMore": {
+    "message": "Nicht mehr anzeigen"
+  },
+  "editablePassword": {
+    "message": "Mit einem Passwort schützen: Ohne lässt sich das Original nicht lesen"
+  },
+  "editablePasswordField": {
+    "message": "Passwort"
+  },
+  "editablePasswordAgain": {
+    "message": "Passwort wiederholen"
+  },
+  "editablePasswordLost": {
+    "message": "Verlierst du es, bleibt das Bild, aber die Markierungen lassen sich nicht mehr ändern."
+  },
+  "editablePasswordMismatch": {
+    "message": "Die beiden Passwörter sind nicht gleich."
+  },
+  "editablePasswordEmpty": {
+    "message": "Gib ein Passwort ein oder entferne das Häkchen."
+  },
+  "editableSuffix": {
+    "message": "bearbeitbar"
+  },
+  "editableOpened": {
+    "message": "Bearbeitbare Datei: Die Markierungen lassen sich ändern."
+  },
+  "editableLockedTitle": {
+    "message": "Geschützte bearbeitbare Datei"
+  },
+  "editableLocked": {
+    "message": "Diese bearbeitbare Datei ist mit einem Passwort geschützt. Ohne Passwort öffnet sie sich als normales Bild, mit festen Markierungen."
+  },
+  "editableOpen": {
+    "message": "Öffnen"
+  },
+  "editableOpenPlain": {
+    "message": "Als Bild öffnen"
+  },
+  "editableWrongPassword": {
+    "message": "Falsches Passwort."
+  },
+  "editableNotHere": {
+    "message": "Normal gespeichert: Eine bearbeitbare Datei entsteht mit „Dieses Bild“, als PNG (Originalgröße) oder PDF."
   },
   "menuFront": {
     "message": "In den Vordergrund"
@@ -1124,6 +1253,9 @@
   "popupTabs": {
     "message": "Die $1 ausgewählten Tabs aufnehmen"
   },
+  "popupTabsSplit": {
+    "message": "Die 2 nebeneinander liegenden Tabs aufnehmen"
+  },
   "popupTabsNote": {
     "message": "Jeweils die ganze Seite, dann wählst du, wohin speichern"
   },
@@ -1172,11 +1304,11 @@
   "batchLong": {
     "message": "Lange Seite: sie ist schon in der Sammlung, in $1 Teilen."
   },
-  "batchSkipBlocked": {
-    "message": "Diese Seite lässt sich nicht als ganze Seite aufnehmen."
+  "batchVisibleOnly": {
+    "message": "Nur der sichtbare Bereich: Diese Seite lässt sich nicht ganz aufnehmen."
   },
-  "batchSkipNotAllowed": {
-    "message": "Seite von Chrome oder vom Store: sie kann nicht aufgenommen werden."
+  "batchSkipRefused": {
+    "message": "Chrome lässt diese Seite nicht fotografieren."
   },
   "batchSkipFailed": {
     "message": "Aufnahme nicht gelungen."
@@ -1242,7 +1374,7 @@
     "message": "Neu in $1:"
   },
   "newsText": {
-    "message": "die ganze Seite mit einer Taste, Alt+P; Letter- und Legal-Blätter neben A4; und in der Hilfe eine Suche und ein Bereich, um die Berechtigung für mehrere Tabs zu entfernen."
+    "message": "„Ohne Werbung“ im Menü des Symbols; im Editor mehrere Markierungen auf einmal und das Feld „⋯“; „Bearbeitbar speichern“, auch mit Passwort; und in PDFs anklickbare Links, auf Wunsch mit vollständiger Liste am Ende."
   },
   "newsAll": {
     "message": "Alle Neuigkeiten"

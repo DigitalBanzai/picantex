@@ -1,6 +1,8 @@
 // Editor: mostra la schermata catturata e gestisce strumenti, ritaglio e salvataggio.
 import { SHEET_NAMES, addToDocument, announceEditing, choosePages, drawDocument, keepOnlyNew, pageCount, pageLayout, partsOf, printCaptureParts, printDocument, printImages, removeOldPages, saveCaptureParts, saveDocumentImages, saveDocumentPdf, saveImageSheets, setPageLayout, setupDocument, sheetLayout, toggleDocument } from './document.js';
 import { buildFileName, compose, download, encode, fileSize, pdfWeight, setPdfWeight, weighedPdf, weightNotice } from './export.js';
+import { embedInPng, findEditable, openEditable, packEditable } from './editable.js';
+import { linkListImages, linkListOn, linksOn } from './links.js';
 import { buildBase } from './frames.js';
 import { loadLanguage, localizePage, saveLanguage, t } from './i18n.js';
 import {
@@ -47,9 +49,12 @@ const state = {
   crop: null,        // porzione di schermata mostrata, in pixel immagine
   objects: [],       // annotazioni, in ordine di sovrapposizione
   selected: null,
+  group: [],         // due o più segni scelti insieme (vedi selectMany); allora selected è null
+  marquee: null,     // rettangolo che si sta trascinando per scegliere più segni
   editing: null,     // oggetto di cui si sta scrivendo il testo
   pendingCrop: null, // ritaglio tracciato ma non ancora applicato
   text: [],          // parole della pagina catturata, con la loro posizione nell'immagine
+  links: [],         // i link della pagina catturata, con le loro aree nell'immagine (vedi links.js)
   picking: null,     // area di cui si sta scegliendo il testo da copiare
   drag: null,
   tool: 'select',
@@ -77,6 +82,7 @@ async function init() {
     ready: () => Boolean(state.base),
     image: () => (commitText(), compose(state)),
     words: () => wordsToExport(),
+    links: () => linksToExport(),
     openPdf: (file) => openPdf(file, file.name, true),
     docPage: () => state.meta.docPage,
     openPage: (page) => openDocumentPage(page),
@@ -120,6 +126,7 @@ async function init() {
   state.base = await buildBase(capture);
   guardImage(capture);
   state.text = placeWords(capture);
+  state.links = placeLinks(capture);
   // Lo strumento del testo serve solo se nell'immagine è finita almeno una parola
   const frame = { x: 0, y: 0, w: state.base.width, h: state.base.height };
   const textTool = $('[data-tool="pagetext"]');
@@ -131,8 +138,11 @@ async function init() {
   state.pixelRatio = window.devicePixelRatio || 1;
   state.unit = capture.dpr || state.pixelRatio;
   // captured: quando l'immagine è stata catturata o aperta; resta quella anche se passa dal documento
-  state.meta = { url: capture.url, title: capture.title, docPage: capture.docPage, captured: capture.captured ?? capture.created };
+  // ads: quante pubblicità ha nascosto «Senza pubblicità»; il timbro lo dichiara (vedi verify.js)
+  state.meta = { url: capture.url, title: capture.title, docPage: capture.docPage, captured: capture.captured ?? capture.created, ads: capture.ads };
   state.crop = { x: 0, y: 0, w: state.base.width, h: state.base.height };
+  // Un file modificabile riaperto (vedi openEditableFile): i suoi segni e il suo ritaglio
+  if (capture.editable) restoreEditable(capture.editable);
   // Un'immagine molto più larga della finestra parte già adattata; le altre a grandezza reale
   state.zoom = fitFactor('width') < 0.8 ? 'width' : 1;
   zoomSelect.value = String(state.zoom);
@@ -145,6 +155,9 @@ async function init() {
   drawDocument(); // ora c'è un'immagine da poter aggiungere
   // Cattura fermata a metà: si può continuare da dove si è fermata
   const resume = capture.resume && { label: t('resumeCapture'), run: () => resumeCapture(capture.resume) };
+  // «Senza pubblicità»: quante ne sono state nascoste, e come riaverle se manca qualcosa (in coda agli altri avvisi).
+  // Solo per una cattura appena fatta: un'immagine riaperta dalla raccolta ha il numero per il timbro, non l'avviso
+  const ads = capture.ads > 0 && capture.mode !== 'image' ? ` ${capture.ads === 1 ? t('adsHiddenOne') : t('adsHidden', String(capture.ads))}` : '';
   if (capture.long) {
     // Cattura a tappe: le parti sono già nel documento, si può salvare subito il PDF oppure rivederle prima
     toggleDocument(true, false);
@@ -152,7 +165,7 @@ async function init() {
     const parts = resumed && count === 1 ? t('resumedPartsOne') : t(resumed ? 'resumedParts' : 'longCaptureParts', count);
     // Il documento aveva già delle pagine: le nuove sono in fondo, e si può tenere solo quelle
     const had = before ? ` ${before === 1 ? t('docHadPagesOne') : t('docHadPages', String(before))}` : '';
-    const text = parts + (capture.note ? ` ${t(capture.note)}` : '') + had;
+    const text = parts + (capture.note ? ` ${t(capture.note)}` : '') + had + ads;
     // La raccolta aveva già delle immagini: «Tieni solo queste» va per primo, è la scelta che più spesso serve
     // (Radu, 2/12: le parti di prima si sommavano alle nuove senza che lui se ne accorgesse)
     toast(text, 120000, [
@@ -168,8 +181,10 @@ async function init() {
     const { count, before = 0, ids = [] } = capture.pdfPages;
     const had = before ? ` ${before === 1 ? t('docHadPagesOne') : t('docHadPages', String(before))}` : '';
     toast(t('pdfPagesInDocument', count) + had, 30000, before && ids.length ? { label: t('keepOnlyNew'), run: () => askKeepOnly(before, ids) } : null);
-  } else if (resume) toast(t(capture.note), 120000, resume);
-  else if (capture.note) toast(t(capture.note), 8000);
+  } else if (resume) toast(t(capture.note) + ads, 120000, resume);
+  else if (capture.editable) toast(t('editableOpened'), 8000);
+  else if (capture.note) toast(t(capture.note) + ads, ads ? 15000 : 8000);
+  else if (ads) toast(ads.trim(), 12000);
   // Foto di un PDF aperto in Chrome: con Picantex se ne avrebbero tutte le pagine e il testo
   if (capture.pdf && capture.url) {
     toast(t('pdfCaptured'), 20000, {
@@ -189,11 +204,11 @@ function setAside() {
   if (!state.base) return null;
   commitText();
   const kept = {
-    state: { ...state, selected: null, drag: null, picking: null, pendingCrop: null },
+    state: { ...state, selected: null, group: [], marquee: null, drag: null, picking: null, pendingCrop: null },
     stack: history.stack, index: history.index, saved: savedSnapshot, somewhere: keptSomewhere,
     address: location.href, title: document.title,
   };
-  Object.assign(state, { base: null, objects: [], selected: null, text: [], meta: {}, crop: null });
+  Object.assign(state, { base: null, objects: [], selected: null, group: [], text: [], links: [], meta: {}, crop: null });
   history.stack = [];
   history.index = -1;
   window.history.replaceState(null, '', `editor.html${location.hash}`);
@@ -244,6 +259,14 @@ function showOpenPanel() {
 // viene salvata nell'archivio locale e mostrata dall'editor. Se c'è già un lavoro in corso
 // si apre in un'altra scheda, così non va perso nulla.
 async function openImage(blob, name = '') {
+  // Un PNG o un PDF salvato con «Salva modificabile»: si riapre con i segni da cambiare
+  const editable = await findEditable(blob).catch(() => null);
+  if (editable) return openEditableFile(blob, name, editable);
+  return openPlain(blob, name);
+}
+
+// Un'immagine o un PDF come sempre
+async function openPlain(blob, name = '') {
   if (isPdf(blob, name)) return openPdf(blob, name);
   try {
     (await createImageBitmap(blob)).close();
@@ -297,8 +320,8 @@ async function replaceWithPage(page) {
   const id = crypto.randomUUID();
   await purgeOldCaptures();
   await saveCapture({
-    id, created: Date.now(), captured: page.captured ?? page.created, mode: 'image', title: page.title || '', url: page.url || '', dpr: page.unit,
-    frames: [{ blob: page.blob, y: 0 }], text: { scale: 1, words: page.words || [] }, docPage: page.id,
+    id, created: Date.now(), captured: page.captured ?? page.created, ads: page.ads, mode: 'image', title: page.title || '', url: page.url || '', dpr: page.unit,
+    frames: [{ blob: page.blob, y: 0 }], text: { scale: 1, words: page.words || [], links: page.links || [] }, docPage: page.id,
   });
   markSaved(); // la scelta è già stata fatta: uscendo, Chrome non deve chiedere di nuovo
   location.replace(`editor.html?id=${id}#document`);
@@ -404,7 +427,7 @@ function travel(step) {
   const snapshot = history.stack[history.index + step];
   if (!snapshot) return;
   history.index += step;
-  Object.assign(state, JSON.parse(snapshot), { selected: null, pendingCrop: null });
+  Object.assign(state, JSON.parse(snapshot), { selected: null, group: [], pendingCrop: null });
   resizeCanvas();
   updateButtons();
 }
@@ -441,7 +464,10 @@ function render(whole) {
   if (state.picking) drawPicking(state.picking);
   const framed = state.pendingCrop || (!state.editing && state.selected);
   if (framed) drawFrame(framed);
+  if (!state.editing && state.group.length) drawGroupFrame(state.group);
+  if (state.marquee) drawMarquee(state.marquee);
   ctx.restore();
+  placeMarkMore();
 }
 
 // --- Memoria grafica ---
@@ -529,6 +555,39 @@ function drawFrame(obj) {
     ctx.fillRect(handle.x - size / 2, handle.y - size / 2, size, size);
     ctx.strokeRect(handle.x - size / 2, handle.y - size / 2, size, size);
   }
+  ctx.restore();
+}
+
+// Più segni scelti insieme: il contorno di ognuno e, tratteggiato, quello di tutto il gruppo. Niente maniglie:
+// ridimensionarli insieme verrà dopo.
+function drawGroupFrame(list) {
+  const k = state.ratio;
+  ctx.save();
+  ctx.lineWidth = k;
+  ctx.strokeStyle = '#1a73e8';
+  ctx.globalAlpha = 0.6;
+  for (const obj of list) {
+    const b = boundsOf(obj);
+    ctx.strokeRect(b.x - 2 * k, b.y - 2 * k, b.w + 4 * k, b.h + 4 * k);
+  }
+  ctx.globalAlpha = 1;
+  const all = boundsOfMany(list);
+  const gap = 6 * k;
+  ctx.setLineDash([5 * k, 4 * k]);
+  ctx.strokeRect(all.x - gap, all.y - gap, all.w + gap * 2, all.h + gap * 2);
+  ctx.restore();
+}
+
+// Il rettangolo che si trascina con «Seleziona» per scegliere più segni
+function drawMarquee(r) {
+  const k = state.ratio;
+  ctx.save();
+  ctx.fillStyle = 'rgba(26, 115, 232, 0.08)';
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.lineWidth = k;
+  ctx.strokeStyle = '#1a73e8';
+  ctx.setLineDash([4 * k, 3 * k]);
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
   ctx.restore();
 }
 
@@ -687,21 +746,81 @@ function shapeFromDrag(obj, a, b, constrain) {
 function removeObject(obj) {
   state.objects = state.objects.filter((o) => o !== obj);
   if (state.selected === obj) select(null);
+  if (state.group.includes(obj)) selectMany(state.group.filter((o) => o !== obj));
 }
 
 function deleteSelected() {
-  if (!state.selected) return;
-  removeObject(state.selected);
+  const list = chosen();
+  if (!list.length) return;
+  state.objects = state.objects.filter((o) => !list.includes(o));
+  select(null);
   commit();
   requestRender();
 }
 
 function select(obj) {
   state.selected = obj;
+  state.group = [];
   if (obj) adoptStyle(obj);
   syncControls();
   updateButtons();
   requestRender();
+}
+
+// --- Più segni insieme (Radu, 20/12/2026) ---
+// Con «Seleziona» si trascina un rettangolo su un punto vuoto, oppure Maiusc+clic su ogni segno: quelli scelti si
+// spostano, si eliminano, si copiano, cambiano colore, spessore e livello insieme, e un solo Ctrl+Z li rimette com'erano.
+// Con un segno solo resta la selezione di sempre (state.selected, con le maniglie); con due o più li tiene state.group.
+
+// I segni scelti, uno o più (vuoto se nessuno)
+const chosen = () => (state.group.length ? state.group : state.selected ? [state.selected] : []);
+
+// list: i segni da scegliere; restano nell'ordine in cui stanno uno sopra l'altro
+function selectMany(list) {
+  const ordered = state.objects.filter((o) => list.includes(o));
+  if (ordered.length <= 1) return select(ordered[0] || null);
+  state.selected = null;
+  state.group = ordered;
+  syncControls();
+  updateButtons();
+  requestRender();
+}
+
+// Maiusc+clic: il segno si aggiunge ai scelti, o ne esce se c'era già
+function toggleChosen(obj) {
+  const list = chosen();
+  selectMany(list.includes(obj) ? list.filter((o) => o !== obj) : [...list, obj]);
+}
+
+// Il rettangolo che contiene tutti i segni dell'elenco
+function boundsOfMany(list) {
+  const boxes = list.map(boundsOf);
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
+}
+
+// add: con Maiusc il rettangolo aggiunge ai segni già scelti; senza, si riparte da capo
+function startMarquee(p, add) {
+  if (!add) select(null);
+  state.marquee = { type: 'marquee', x: p.x, y: p.y, w: 0, h: 0 };
+  state.drag = { kind: 'marquee', obj: state.marquee, start: p, add, before: chosen() };
+}
+
+// Finito il rettangolo: si scelgono i segni che ci stanno dentro per intero (non quelli solo sfiorati, come una
+// grande sfocatura sotto)
+function endMarquee(drag, moved) {
+  state.marquee = null;
+  if (!moved) {
+    if (!drag.add) select(null);
+    return;
+  }
+  const r = drag.obj;
+  const inside = state.objects.filter((o) => {
+    const b = boundsOf(o);
+    return b.x >= r.x && b.y >= r.y && b.x + b.w <= r.x + r.w && b.y + b.h <= r.y + r.h;
+  });
+  selectMany([...drag.before, ...inside]);
 }
 
 // Oggetto più in alto sotto il punto p. Le sfocature stanno sotto a tutto, come nel disegno.
@@ -739,7 +858,8 @@ function cursorAt(p) {
   if (tool === 'crop') return pendingCrop && inRect(p, pendingCrop) ? 'move' : 'crosshair';
   if (tool === 'eraser') return eraserCursor();
   if (tool === 'select') {
-    return objectAt(p) || (selected && inRect(p, boundsOf(selected))) ? 'move' : 'default';
+    const inGroup = state.group.length && inRect(p, boundsOfMany(state.group));
+    return objectAt(p) || inGroup || (selected && inRect(p, boundsOf(selected))) ? 'move' : 'default';
   }
   return tool === 'text' ? 'text' : 'crosshair';
 }
@@ -780,10 +900,21 @@ canvas.addEventListener('pointerdown', (e) => {
       state.drag = { kind: 'create', obj: state.pendingCrop, start: p };
     }
   } else if (tool === 'select') {
+    const hit = objectAt(p);
     const inside = state.selected && inRect(p, boundsOf(state.selected));
-    const hit = objectAt(p) || (inside ? state.selected : null);
-    select(hit);
-    if (hit) state.drag = { kind: 'move', obj: hit, last: p, start: p };
+    if (e.shiftKey) {
+      // Maiusc+clic aggiunge o toglie un segno; Maiusc e trascinare da un punto vuoto aggiunge quelli del rettangolo
+      if (hit) toggleChosen(hit);
+      else startMarquee(p, true);
+    } else if (state.group.length && (state.group.includes(hit) || inRect(p, boundsOfMany(state.group)))) {
+      state.drag = { kind: 'move-group', last: p, start: p };
+    } else if (hit || inside) {
+      const target = hit || state.selected;
+      select(target);
+      state.drag = { kind: 'move', obj: target, last: p, start: p };
+    } else {
+      startMarquee(p, false);
+    }
   } else if (tool === 'text') {
     const hit = objectAt(p);
     if (hit && TEXT_TYPES.includes(hit.type)) {
@@ -825,6 +956,18 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
   const { obj } = drag;
+  if (drag.kind === 'move-group') {
+    for (const member of state.group) moveBy(member, p.x - drag.last.x, p.y - drag.last.y);
+    drag.last = p;
+    return requestRender(false);
+  }
+  if (drag.kind === 'marquee') {
+    Object.assign(obj, {
+      x: Math.min(drag.start.x, p.x), y: Math.min(drag.start.y, p.y),
+      w: Math.abs(p.x - drag.start.x), h: Math.abs(p.y - drag.start.y),
+    });
+    return requestRender(false);
+  }
   if (drag.kind === 'create') {
     shapeFromDrag(obj, drag.start, p, e.shiftKey);
   } else if (drag.kind === 'resize') {
@@ -849,7 +992,11 @@ function endDrag(e) {
   const p = toImage(e);
   const moved = Math.hypot(p.x - drag.start.x, p.y - drag.start.y) >= MIN_DRAG * state.ratio;
 
-  if (obj.type === 'pick') {
+  if (drag.kind === 'marquee') {
+    endMarquee(drag, moved);
+  } else if (drag.kind === 'move-group') {
+    if (moved) commit();
+  } else if (obj.type === 'pick') {
     state.picking = null;
     if (moved) copyPageText(obj);
     else toast(t('textHint'));
@@ -1172,7 +1319,7 @@ stepLabelInput.addEventListener('keydown', (e) => {
 
 function syncControls() {
   const { style } = state;
-  const color = style[colorSlot(state.editing || state.selected)];
+  const color = style[colorSlot(state.editing || state.selected || state.group[0])];
   // Il selettore di Chrome non conosce la trasparenza: riceve solo le prime sei cifre
   colorInput.value = color.slice(0, 7);
   hexInput.value = color;
@@ -1194,20 +1341,43 @@ function styleChanged(obj, final = true) {
   requestRender();
 }
 
+// Con più segni scelti, lo stile cambia a tutti quelli che lo hanno. Una passata di gomma resta del colore dello
+// sfondo e della sua misura.
+function styleGroup(apply, final = true) {
+  for (const o of state.group) {
+    if (o.eraser) continue;
+    apply(o);
+    if (o.type === 'bubble') fitBubble(o);
+  }
+  if (final) commit();
+  syncControls();
+  requestRender();
+}
+
 function setColor(color, final) {
+  if (!state.editing && state.group.length) {
+    state.style[colorSlot(state.group[0])] = color;
+    return styleGroup((o) => { if ('color' in o) o.color = color; }, final);
+  }
   const obj = state.editing || state.selected;
   state.style[colorSlot(obj)] = color;
   if (obj && 'color' in obj) obj.color = color;
   styleChanged(obj, final);
 }
 
-function setWidth(width) {
-  const obj = state.selected;
-  state.style.width = width;
+// Lo spessore di un segno; di sfocature e mosaici è la forza
+function applyWidth(obj, width) {
   if (obj?.type === 'blur') obj.radius = blurRadius(width) * state.unit;
   else if (obj?.type === 'pixel') obj.block = pixelBlock(width) * state.unit;
   else if (obj?.eraser) obj.width = eraserSize(width) * state.unit;
   else if (obj?.width) obj.width = width * state.unit;
+}
+
+function setWidth(width) {
+  state.style.width = width;
+  if (state.group.length) return styleGroup((o) => applyWidth(o, width));
+  const obj = state.selected;
+  applyWidth(obj, width);
   styleChanged(obj);
 }
 
@@ -1216,6 +1386,12 @@ function setFont(patch) {
   const obj = state.editing || state.selected;
   Object.assign(state.style, patch);
   const { size, bold, italic } = state.style;
+  if (!state.editing && state.group.length) {
+    return styleGroup((o) => {
+      if (o.size) o.size = size * state.unit;
+      if (TEXT_TYPES.includes(o.type)) Object.assign(o, { bold, italic });
+    });
+  }
   if (obj?.size) obj.size = size * state.unit;
   if (obj && TEXT_TYPES.includes(obj.type)) Object.assign(obj, { bold, italic });
   styleChanged(obj);
@@ -1225,11 +1401,12 @@ function updateButtons() {
   $('[data-action="undo"]').disabled = history.index <= 0;
   $('[data-action="redo"]').disabled = history.index >= history.stack.length - 1;
   for (const button of document.querySelectorAll('[data-action="delete"], [data-action="copy-object"]')) {
-    button.disabled = !state.selected;
+    button.disabled = !chosen().length;
   }
   $('[data-action="paste-object"]').disabled = !clip;
   $('[data-action="copy-text"]').disabled = $('[data-tool="pagetext"]').disabled;
-  const layers = state.selected && layerPlaces(state.selected);
+  // Più segni insieme vanno solo in cima o in fondo: un passo alla volta non ha un senso solo per tutti
+  const layers = state.group.length ? { front: true, back: true } : state.selected && layerPlaces(state.selected);
   $('[data-action="layer-front"]').disabled = !layers?.front;
   $('[data-action="layer-forward"]').disabled = !layers?.forward;
   $('[data-action="layer-backward"]').disabled = !layers?.backward;
@@ -1264,6 +1441,14 @@ function layerPlaces(obj) {
 
 // where: 'front' | 'forward' | 'backward' | 'back'
 function moveLayer(where) {
+  if (state.group.length) {
+    if (where !== 'front' && where !== 'back') return;
+    // Il gruppo resta nel suo ordine, tutto sopra o tutto sotto gli altri (sfocature e mosaici restano nella loro pila)
+    const rest = state.objects.filter((o) => !state.group.includes(o));
+    state.objects = where === 'front' ? [...rest, ...state.group] : [...state.group, ...rest];
+    commit();
+    return requestRender();
+  }
   const obj = state.selected;
   const place = obj && layerPlaces(obj)[where];
   if (!place) return;
@@ -1271,6 +1456,101 @@ function moveLayer(where) {
   state.objects.splice(state.objects.indexOf(place.next) + (place.after ? 1 : 0), 0, obj);
   commit();
   requestRender();
+}
+
+// --- Tentativo: «⋯» sul segno scelto (Radu, 20/12/2026) ---
+// Un bottoncino all'angolo in alto a destra del segno (o del gruppo) scelto apre, accanto a lui, le sue opzioni:
+// colore, spessore o grandezza, Duplica, In primo piano, In fondo, Elimina. È un tentativo: Radu lo usa e decide se
+// tenerlo. Tutto sta in questa sezione e in #mark-more / #mark-menu (editor.html, editor.css).
+const markMore = $('#mark-more');
+const markMenu = $('#mark-menu');
+const markWidth = $('#mark-width-select');
+const markSize = $('#mark-size-select');
+markWidth.innerHTML = widthSelect.innerHTML;
+markSize.innerHTML = sizeSelect.innerHTML;
+const customColor = $('#mark-custom-color');
+for (const swatch of document.querySelectorAll('#color-pop [data-color]')) {
+  const button = document.createElement('button');
+  button.dataset.markColor = swatch.dataset.color;
+  button.style.background = swatch.dataset.color;
+  button.dataset.i18nTitle = swatch.dataset.i18nTitle; // il nome del colore, come nella barra
+  button.title = t(swatch.dataset.i18nTitle);
+  customColor.parentElement.before(button);
+}
+// Un colore qualsiasi: mentre lo si sceglie il segno lo mostra, e la cronologia si aggiorna una volta sola alla fine
+customColor.addEventListener('input', () => setColor(customColor.value, false));
+customColor.addEventListener('change', () => setColor(customColor.value, true));
+
+function placeMarkMore() {
+  const list = chosen();
+  const shown = list.length > 0 && !state.drag && !state.editing && !state.pendingCrop;
+  markMore.hidden = !shown;
+  if (!shown) {
+    markMenu.hidden = true;
+    return;
+  }
+  const b = boundsOfMany(list);
+  const { crop, ratio } = state;
+  const width = markMore.offsetWidth || 26;
+  const height = markMore.offsetHeight || 22;
+  // Appena fuori dall'angolo in alto a destra; dentro l'immagine se il segno ne tocca il bordo
+  markMore.style.left = `${clamp((b.x + b.w - crop.x) / ratio + 4, 0, crop.w / ratio - width)}px`;
+  markMore.style.top = `${clamp((b.y - crop.y) / ratio - height - 4, 0, crop.h / ratio - height)}px`;
+  if (!markMenu.hidden) placeMarkMenu();
+}
+
+function placeMarkMenu() {
+  const r = markMore.getBoundingClientRect();
+  markMenu.style.left = `${clamp(r.right + 6, 8, window.innerWidth - markMenu.offsetWidth - 8)}px`;
+  markMenu.style.top = `${clamp(r.top, 8, window.innerHeight - markMenu.offsetHeight - 8)}px`;
+}
+
+function openMarkMenu() {
+  const list = chosen();
+  const widthKinds = list.filter((o) => WIDTH_TYPES.includes(toolOf(o)));
+  const sizeKinds = list.filter((o) => TEXT_TYPES.includes(o.type) || o.type === 'step');
+  $('#mark-width').hidden = !widthKinds.length;
+  $('#mark-width-label').textContent = t(WIDTH_LABELS[toolOf(widthKinds[0] || {})] || 'propsWidth');
+  markWidth.value = String(state.style.width);
+  $('#mark-size').hidden = !sizeKinds.length;
+  markSize.value = String(state.style.size);
+  customColor.value = (state.style[colorSlot(list[0])] || '#e53935').slice(0, 7);
+  markMenu.hidden = false;
+  placeMarkMenu();
+}
+
+markMore.addEventListener('click', () => (markMenu.hidden ? openMarkMenu() : (markMenu.hidden = true)));
+markMenu.addEventListener('click', (e) => {
+  const color = e.target.closest('[data-mark-color]')?.dataset.markColor;
+  if (color) return setColor(color, true);
+  const action = e.target.closest('[data-mark]')?.dataset.mark;
+  if (action === 'duplicate') duplicateChosen();
+  else if (action === 'front' || action === 'back') moveLayer(action);
+  else if (action === 'delete') {
+    markMenu.hidden = true;
+    deleteSelected();
+  }
+});
+markWidth.addEventListener('change', () => setWidth(Number(markWidth.value)));
+markSize.addEventListener('change', () => setFont({ size: Number(markSize.value) }));
+// Un clic altrove chiude il riquadro
+document.addEventListener('pointerdown', (e) => {
+  if (!markMenu.hidden && !markMenu.contains(e.target) && e.target !== markMore) markMenu.hidden = true;
+}, true);
+
+// Una copia dei segni scelti, un po' scostata, che diventa la scelta
+function duplicateChosen() {
+  const list = chosen();
+  if (!list.length) return;
+  const offset = Math.max(1, Math.round(PASTE_OFFSET * state.ratio));
+  const copies = list.map((o) => JSON.parse(JSON.stringify(o)));
+  for (const copy of copies) {
+    moveBy(copy, offset, offset);
+    if (copy.type === 'step') copy.seq = nextStepSeq(state.objects);
+    state.objects.push(copy);
+  }
+  selectMany(copies);
+  commit();
 }
 
 // --- Ritaglio ---
@@ -1370,7 +1650,7 @@ clipChannel.postMessage({ ask: true });
 
 // Ultima copia o ultimo incolla: l'oggetto, il testo finito negli appunti e il punto dell'immagine
 // su cui stava il puntatore
-let lastPlaced = { object: null, text: '', point: null };
+let lastPlaced = { objects: [], text: '', point: null };
 
 // Punto dell'immagine sotto il puntatore, oppure null se il puntatore è altrove
 function pointerInImage() {
@@ -1379,14 +1659,15 @@ function pointerInImage() {
 }
 
 function copyObject(e) {
-  const obj = state.selected;
+  const list = chosen();
   // Senza un oggetto selezionato, o dentro un campo di testo, copia e taglia restano quelli del browser
-  if (!obj || e.target.closest?.('input, textarea')) return;
+  if (!list.length || e.target.closest?.('input, textarea')) return;
   e.preventDefault();
-  clip = JSON.stringify({ unit: state.unit, object: obj });
+  // Un segno solo come sempre (object); più segni insieme in un elenco (objects), nel loro ordine
+  clip = JSON.stringify(list.length === 1 ? { unit: state.unit, object: list[0] } : { unit: state.unit, objects: list });
   e.clipboardData.setData(CLIP_TYPE, clip);
   clipChannel.postMessage({ clip });
-  lastPlaced = { object: obj, text: clip, point: pointerInImage() };
+  lastPlaced = { objects: list, text: clip, point: pointerInImage() };
   if (e.type === 'cut') deleteSelected();
   updateButtons();
   toast(t(e.type === 'cut' ? 'objectCut' : 'objectCopied'), 5000);
@@ -1395,12 +1676,17 @@ function copyObject(e) {
 document.addEventListener('copy', copyObject);
 document.addEventListener('cut', copyObject);
 
-// Oggetto contenuto nel testo copiato, pronto per questa immagine; null se il testo non ne contiene uno valido
+const MAX_CLIP_OBJECTS = 500;
+
+// Oggetti contenuti nel testo copiato (uno o più), pronti per questa immagine; null se il testo non ne contiene di
+// validi. Basta un oggetto che non torna per scartare tutto: negli appunti può aver scritto chiunque.
 function readClip(text) {
   try {
-    const { unit, object } = JSON.parse(text);
+    const { unit, object, objects } = JSON.parse(text);
+    const list = objects ?? [object];
+    if (!Array.isArray(list) || !list.length || list.length > MAX_CLIP_OBJECTS) return null;
     // Le misure seguono la scala della schermata: da una all'altra l'oggetto resta grande uguale a schermo
-    return rebuildObject(object, state.unit / unit);
+    return list.map((source) => rebuildObject(source, state.unit / unit));
   } catch {
     return null;
   }
@@ -1460,39 +1746,39 @@ function rebuildObject(source, scale) {
 // at: punto in cui metterne il centro (dal menu è quello del click destro). Senza, vale il puntatore,
 // se si è spostato dall'ultima copia o dall'ultimo incolla.
 function pasteClip(text, at) {
-  const obj = readClip(text);
-  if (!obj) return false;
+  const list = readClip(text);
+  if (!list) return false;
   setTool('select');
-  if (obj.type === 'bubble') fitBubble(obj);
+  for (const obj of list) if (obj.type === 'bubble') fitBubble(obj);
   const here = pointerInImage();
-  const { object: previous, point } = lastPlaced;
+  const { objects: previous = [], point } = lastPlaced;
   const still = here && point && Math.hypot(here.x - point.x, here.y - point.y) < MIN_DRAG * state.ratio;
   const target = at || (still ? null : here);
 
-  // Porta l'angolo in alto a sinistra dell'oggetto nel punto indicato
+  // Porta l'angolo in alto a sinistra degli oggetti nel punto indicato; più oggetti restano disposti fra loro come prima
   const moveTo = (x, y) => {
-    const b = boundsOf(obj);
-    moveBy(obj, Math.round(x - b.x), Math.round(y - b.y));
+    const b = boundsOfMany(list);
+    for (const obj of list) moveBy(obj, Math.round(x - b.x), Math.round(y - b.y));
   };
   const centerOn = (p) => {
-    const b = boundsOf(obj);
+    const b = boundsOfMany(list);
     moveTo(p.x - b.w / 2, p.y - b.h / 2);
   };
 
   if (target) {
     centerOn(target);
   } else {
-    // Puntatore fermo: un'altra copia dello stesso oggetto parte dalla precedente, se c'è ancora;
-    // negli altri casi da dov'era l'originale
-    if (text === lastPlaced.text && state.objects.includes(previous)) {
-      const from = boundsOf(previous);
+    // Puntatore fermo: un'altra copia degli stessi oggetti parte dalla precedente, se c'è ancora;
+    // negli altri casi da dov'erano gli originali
+    if (text === lastPlaced.text && previous.length && previous.every((o) => state.objects.includes(o))) {
+      const from = boundsOfMany(previous);
       moveTo(from.x, from.y);
     }
     // Dove non si vedrebbe non serve: va al centro della parte visibile
     const view = visibleArea(0);
     view.x += state.crop.x;
     view.y += state.crop.y;
-    const b = boundsOf(obj);
+    const b = boundsOfMany(list);
     if (!inRect({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, view)) {
       centerOn({ x: view.x + view.w / 2, y: view.y + view.h / 2 });
     }
@@ -1500,18 +1786,20 @@ function pasteClip(text, at) {
     const offset = Math.max(1, Math.round(PASTE_OFFSET * state.ratio));
     const sameCorner = (o) => {
       const a = boundsOf(o);
-      const c = boundsOf(obj);
+      const c = boundsOfMany(list);
       return Math.abs(a.x - c.x) < 1 && Math.abs(a.y - c.y) < 1;
     };
-    while (state.objects.some(sameCorner)) moveBy(obj, offset, offset);
+    while (state.objects.some(sameCorner)) for (const obj of list) moveBy(obj, offset, offset);
   }
 
-  // Un bollino incollato è l'ultimo messo: prende il numero dopo gli altri
-  if (obj.type === 'step') obj.seq = nextStepSeq(state.objects);
-  state.objects.push(obj);
-  select(obj);
+  for (const obj of list) {
+    // Un bollino incollato è l'ultimo messo: prende il numero dopo gli altri
+    if (obj.type === 'step') obj.seq = nextStepSeq(state.objects);
+    state.objects.push(obj);
+  }
+  selectMany(list);
   commit();
-  lastPlaced = { object: obj, text, point: here };
+  lastPlaced = { objects: list, text, point: here };
   return true;
 }
 
@@ -1529,6 +1817,19 @@ function placeWords(capture) {
   return words.map((word) => ({
     t: word.t, s: word.s,
     x: word.x * scale - dx, y: word.y * scale - dy, w: word.w * scale, h: word.h * scale,
+  }));
+}
+
+// I link come le parole: dalla pagina ai pixel dell'immagine, con l'indirizzo e il testo
+function placeLinks(capture) {
+  const { scale = 1, links } = capture.text || {};
+  if (!Array.isArray(links)) return [];
+  const { rect, dpr = 1 } = capture;
+  const dx = rect ? Math.max(0, Math.round(rect.x * dpr)) : 0;
+  const dy = rect ? Math.max(0, Math.round(rect.y * dpr)) : 0;
+  return links.filter((link) => typeof link.href === 'string' && [link.x, link.y, link.w, link.h].every(Number.isFinite)).map((link) => ({
+    href: link.href, t: typeof link.t === 'string' ? link.t : '',
+    x: link.x * scale - dx, y: link.y * scale - dy, w: link.w * scale, h: link.h * scale,
   }));
 }
 
@@ -1578,6 +1879,17 @@ function drawPicking(area) {
   ctx.restore();
 }
 
+// I link che si vedono ancora nell'immagine ritagliata, con la posizione nell'immagine. Un link toccato da una
+// sfocatura, una copertura, un fumetto, un bollino o la gomma resta fuori, dal PDF e dall'elenco: il suo indirizzo
+// direbbe ciò che si è voluto nascondere.
+function linksToExport() {
+  const { crop } = state;
+  const hidden = hiddenWords();
+  return state.links
+    .filter((link) => inRect(centerOf(link), crop) && !hidden(link))
+    .map((link) => ({ ...link, x: link.x - crop.x, y: link.y - crop.y }));
+}
+
 // Parole della pagina che si leggono ancora nell'immagine ritagliata, con la posizione nell'immagine:
 // vanno nei PDF come testo invisibile, da cercare e copiare (vedi hiddenWords per ciò che resta fuori)
 function wordsToExport() {
@@ -1625,7 +1937,19 @@ async function withBusy(message, task) {
 // più leggero (vedi weightNotice in export.js)
 // area: «Solo ciò che vedi» (vedi seenPart): si salva solo quel pezzo, e l'immagine nell'editor non risulta salvata
 // sheet: il foglio scelto ('a4', 'letter', 'legal'), o false per la misura originale
-function exportImage(sheet = false, weight = pdfWeight(), area = null) {
+async function exportImage(sheet = false, weight = pdfWeight(), area = null) {
+  // «Salva modificabile» (vedi più sotto): solo per l'immagine intera, in PNG alla misura originale o in PDF. Prima
+  // l'avviso, con la password facoltativa; «Annulla» non salva nulla.
+  const format = formatSelect.value;
+  const editableFits = editableActive() && !area && (format === 'pdf' || (format === 'png' && !sheet));
+  const notEditable = editableActive() && !editableFits;
+  let editable = null;
+  if (editableFits) {
+    if (busy || !state.base) return undefined;
+    commitText();
+    editable = await askSaveEditable();
+    if (!editable) return undefined;
+  }
   if (sheet && formatSelect.value !== 'pdf' && !area) {
     if (busy || !state.base) return undefined;
     commitText();
@@ -1640,27 +1964,43 @@ function exportImage(sheet = false, weight = pdfWeight(), area = null) {
     const snapshot = history.stack[history.index];
     let image = compose(state);
     let words = format === 'pdf' ? wordsToExport() : undefined;
+    let links = format === 'pdf' ? linksToExport() : [];
     if (area) {
       const part = document.createElement('canvas');
       part.width = area.w;
       part.height = area.h;
-      part.getContext('2d').drawImage(image, area.x, area.y, area.w, area.h, 0, 0, area.w, area.h);
+      // Il PDF ne rilegge i pixel a strisce: Chrome vuole saperlo quando la tela nasce
+      part.getContext('2d', { willReadFrequently: true }).drawImage(image, area.x, area.y, area.w, area.h, 0, 0, area.w, area.h);
       image = part;
       words = words?.filter((word) => inRect(centerOf(word), area)).map((word) => ({ ...word, x: word.x - area.x, y: word.y - area.y }));
+      links = links.filter((link) => inRect(centerOf(link), area)).map((link) => ({ ...link, x: link.x - area.x, y: link.y - area.y }));
     }
+    // I link nel PDF (Radu, 20/12/2026; vedi links.js): cliccabili al loro posto e, se si vuole, elencati in fondo
+    const after = format === 'pdf' && linkListOn() ? linkListImages([{ label: '', links }], linksOn()) : [];
+    if (!linksOn()) links = [];
     const stamped = verify && stampOn;
     if (stamped) ({ canvas: image, words } = addStamp(image, state.meta, state.unit, words));
+    // Il file modificabile porta l'originale intero (non ritagliato: il ritaglio si può ancora cambiare) e i segni
+    const block = editable && await packEditable({
+      base: state.base, unit: state.unit, crop: state.crop, objects: state.objects, text: state.text, links: state.links, meta: state.meta,
+    }, editable.password);
     const make = async (options) => {
-      const made = await encode(image, format, state.unit, words, stamped ? pdfInfo(state.meta) : undefined, { ...options, a4: sheet });
-      return stamped ? embedStamp(made, format, state.meta) : made;
+      const made = await encode(image, format, state.unit, words, stamped ? pdfInfo(state.meta) : undefined,
+        { ...options, a4: sheet, editable: format === 'pdf' ? block : null, links, after });
+      const marked = stamped ? await embedStamp(made, format, state.meta) : made;
+      return block && format === 'png' ? embedInPng(marked, block) : marked;
     };
     // Il PDF con il peso scelto nella tendina («Per email» può rifarlo con meno pixel); le immagini come sono
     const { blob, shrunk } = format === 'pdf' ? await weighedPdf(make, weight) : { blob: await make({}), shrunk: false };
     // Da qui in poi è aperta la finestra di salvataggio: l'avviso "preparo il file" non serve più
     hideToast();
-    const name = await download(blob, buildFileName(format, verify ? state.meta.url : ''));
+    let fileName = buildFileName(format, verify ? state.meta.url : '');
+    // «-modificabile» nel nome: si capisce a colpo d'occhio quali file portano l'originale
+    if (block) fileName = fileName.replace(/(\.\w+)$/, `-${t('editableSuffix')}$1`);
+    const name = await download(blob, fileName);
     const notice = name && format === 'pdf' && weightNotice(blob.size, weight, shrunk, (next) => exportImage(sheet, next));
     if (notice) toast(`${t('saved')} · ${fileSize(blob.size)} · ${notice.note}`, notice.action ? 30000 : 12000, notice.action);
+    else if (name && notEditable) toast(`${t('saved')} · ${fileSize(blob.size)} · ${t('editableNotHere')}`, 10000);
     else toast(name ? `${t('saved')} · ${fileSize(blob.size)}` : t('saveCancelled'));
     // Un pezzo salvato non mette al sicuro l'immagine intera: le modifiche restano da salvare
     if (name && !area) markSaved(snapshot);
@@ -1791,7 +2131,7 @@ const OUTPUT_ICONS = {
   image: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 16l5-5 4 4 2-2 5 5"/>',
   visible: '<rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 2.5"/><rect x="7" y="8" width="10" height="8" rx="1"/>',
   capture: '<rect x="6" y="2.5" width="12" height="19" rx="1.5"/><path d="M6 9h12M6 15h12"/>',
-  collection: '<path d="M8 3h9l3 3v13H8z"/><path d="M5 6v15h11"/>',
+  collection: '<path d="M4 8h7l3 3v10H4zM11 8v3h3"/><path d="M7 8V5h8l3 3v10h-4"/><path d="M10 5V2h8l3 3v10h-3"/>',
   choose: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
 };
 
@@ -1820,6 +2160,221 @@ $('#save-menu').addEventListener('click', (e) => {
     else saveDocumentImages(format);
   } else if (choice === 'choose') choosePages(state.meta.docPage, format);
 });
+
+// --- «Salva modificabile» (Radu, 20/12/2026; vedi editable.js) ---
+// Spento di serie: si accende con il pulsante del foglio e della matita, accanto a Salva (Radu, 20/12: non nella tendina
+// della verifica, che farebbe pensare a una cosa per verificare il file). Accendendolo, un avviso dice che cosa finisce nel file e
+// chiede per quanto: solo questa cattura (questa scheda, finché resta su questa immagine) o fino alla chiusura di Chrome
+// (chrome.storage.session, che Chrome svuota quando si chiude). A ogni salvataggio di nuovo l'avviso, con la password
+// facoltativa e «Non mostrare più» (chrome.storage.local). La password non si conserva da nessuna parte.
+let editableHere = false;
+let editableSession = false;
+const editableButton = $('[data-action="editable-toggle"]');
+const editableActive = () => editableHere || editableSession;
+
+// L'interruttore e la matitina su Salva dicono se il prossimo file porta l'originale
+function showEditable() {
+  editableButton.classList.toggle('active', editableActive());
+  editableButton.setAttribute('aria-pressed', String(editableActive()));
+  $('#topbar [data-action="save"]').classList.toggle('editable', editableActive());
+}
+chrome.storage.session.get('editableSession').then(({ editableSession: on }) => {
+  editableSession = on === true;
+  showEditable();
+}, () => {});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'session' || !changes.editableSession) return;
+  editableSession = changes.editableSession.newValue === true;
+  showEditable();
+});
+
+// Il pulsante (vedi actions): acceso, un clic lo spegne subito; spento, un clic chiede prima (vedi askEnableEditable)
+async function toggleEditable() {
+  if (editableActive()) {
+    editableHere = false;
+    editableSession = false;
+    await chrome.storage.session.remove('editableSession').catch(() => {});
+    return showEditable();
+  }
+  closeDropdown();
+  const scope = await askEnableEditable();
+  if (scope === 'session') {
+    editableSession = true;
+    await chrome.storage.session.set({ editableSession: true }).catch(() => {});
+  } else if (scope === 'capture') {
+    editableHere = true;
+  }
+  return showEditable();
+}
+
+// Una domanda nella finestra #ask. parts: i pezzi sotto il titolo; buttons: [{ label, value, accent }]; start: un pezzo
+// all'inizio della riga dei pulsanti. check(value) può trattenere la finestra restituendo false (una password che non
+// torna). Restituisce il valore del pulsante premuto, null con Esc.
+function askDialog({ title, parts, buttons, start = null, check = () => true }) {
+  const dialog = $('#ask');
+  const heading = document.createElement('h2');
+  heading.textContent = title;
+  const row = document.createElement('div');
+  row.className = 'buttons';
+  if (start) {
+    start.classList.add('left');
+    row.append(start);
+  }
+  dialog.replaceChildren(heading, ...parts, row);
+  return new Promise((resolve) => {
+    for (const { label, value, accent } of buttons) {
+      const button = document.createElement('button');
+      button.className = accent ? 'btn accent' : 'btn';
+      button.textContent = label;
+      button.addEventListener('click', async () => {
+        if (!(await check(value))) return;
+        dialog.close();
+        resolve(value);
+      });
+      row.append(button);
+    }
+    dialog.addEventListener('cancel', () => resolve(null), { once: true });
+    dialog.showModal();
+  });
+}
+
+const paragraph = (text, className = '') => {
+  const p = document.createElement('p');
+  p.textContent = text;
+  if (className) p.className = className;
+  return p;
+};
+function choiceLine(type, label, { name = '', value = '', checked = false } = {}) {
+  const line = document.createElement('label');
+  line.className = 'choice-line';
+  const input = document.createElement('input');
+  Object.assign(input, { type, name, value, checked });
+  line.append(input, document.createTextNode(label));
+  return { line, input };
+}
+function passwordField(label) {
+  const input = document.createElement('input');
+  Object.assign(input, { type: 'password', placeholder: label, autocomplete: 'new-password' });
+  input.setAttribute('aria-label', label);
+  return input;
+}
+
+// Accendendo l'interruttore: 'capture', 'session', oppure null se si annulla
+async function askEnableEditable() {
+  const capture = choiceLine('radio', t('editableScopeCapture'), { name: 'editable-scope', value: 'capture', checked: true });
+  const session = choiceLine('radio', t('editableScopeSession'), { name: 'editable-scope', value: 'session' });
+  const answer = await askDialog({
+    title: t('editableAskTitle'),
+    parts: [paragraph(t('editableWarning')), paragraph(t('editableWeight'), 'note'), capture.line, session.line],
+    buttons: [{ label: t('editableCancel'), value: null }, { label: t('editableEnable'), value: 'on', accent: true }],
+  });
+  if (answer !== 'on') return null;
+  return session.input.checked ? 'session' : 'capture';
+}
+
+// Prima di ogni salvataggio modificabile: { password } (vuota se non c'è), oppure null se si annulla. Con «Non mostrare
+// più» scelto una volta, l'avviso non torna e il file si salva senza password.
+async function askSaveEditable() {
+  const { editableNoWarn } = await chrome.storage.local.get('editableNoWarn').catch(() => ({}));
+  if (editableNoWarn === true) return { password: '' };
+  const protect = choiceLine('checkbox', t('editablePassword'));
+  const box = document.createElement('div');
+  box.className = 'passwords';
+  box.hidden = true;
+  const first = passwordField(t('editablePasswordField'));
+  const again = passwordField(t('editablePasswordAgain'));
+  const error = paragraph('', 'error');
+  box.append(first, again, paragraph(t('editablePasswordLost'), 'note'), error);
+  protect.input.addEventListener('change', () => {
+    box.hidden = !protect.input.checked;
+    error.textContent = '';
+    if (protect.input.checked) first.focus();
+  });
+  const noMore = choiceLine('checkbox', t('editableNoMore'));
+  const answer = await askDialog({
+    title: t('editableAskTitle'),
+    parts: [paragraph(t('editableWarning')), protect.line, box, paragraph(t('editableWeight'), 'note')],
+    start: noMore.line,
+    buttons: [{ label: t('editableCancel'), value: null }, { label: t('editableSave'), value: 'save', accent: true }],
+    check: (value) => {
+      if (value !== 'save' || !protect.input.checked) return true;
+      if (!first.value) error.textContent = t('editablePasswordEmpty');
+      else if (first.value !== again.value) error.textContent = t('editablePasswordMismatch');
+      else return true;
+      return false;
+    },
+  });
+  if (answer !== 'save') return null;
+  if (noMore.input.checked) await chrome.storage.local.set({ editableNoWarn: true }).catch(() => {});
+  return { password: protect.input.checked ? first.value : '' };
+}
+
+// Un file modificabile da riaprire: con la password, se ce l'ha; senza, si apre come un'immagine qualsiasi
+async function openEditableFile(blob, name, found) {
+  let opened = null;
+  if (found.header.encrypted) {
+    const field = passwordField(t('editablePasswordField'));
+    const error = paragraph('', 'error');
+    const answer = await askDialog({
+      title: t('editableLockedTitle'),
+      parts: [paragraph(t('editableLocked')), field, error],
+      buttons: [{ label: t('editableOpenPlain'), value: 'plain' }, { label: t('editableOpen'), value: 'open', accent: true }],
+      check: async (value) => {
+        if (value !== 'open') return true;
+        try {
+          opened = await openEditable(found, field.value);
+          return true;
+        } catch {
+          error.textContent = t('editableWrongPassword');
+          field.select();
+          return false;
+        }
+      },
+    });
+    if (answer !== 'open') return openPlain(blob, name);
+  } else {
+    opened = await openEditable(found).catch(() => null);
+    if (!opened) return openPlain(blob, name);
+  }
+  const { description: d, original } = opened;
+  const meta = d.meta || {};
+  const words = Array.isArray(d.text) ? d.text.filter((w) => w && typeof w.t === 'string' && [w.x, w.y, w.w, w.h].every(Number.isFinite)).slice(0, 50000) : [];
+  const id = crypto.randomUUID();
+  await purgeOldCaptures();
+  await saveCapture({
+    id, created: Date.now(), captured: Number.isFinite(meta.captured) ? meta.captured : undefined,
+    ads: Number.isFinite(meta.ads) ? meta.ads : undefined, mode: 'image',
+    title: typeof meta.title === 'string' && meta.title ? meta.title : name, url: typeof meta.url === 'string' ? meta.url : '',
+    dpr: Number.isFinite(d.unit) && d.unit > 0 ? d.unit : 1, frames: [{ blob: original, y: 0 }],
+    text: { scale: 1, words, links: Array.isArray(d.links) ? d.links.slice(0, 5000) : [] }, editable: { objects: d.objects, crop: d.crop },
+  });
+  const url = `editor.html?id=${id}`;
+  if (!state.base) return location.replace(url + location.hash);
+  const tab = await chrome.tabs.getCurrent();
+  return chrome.tabs.create({ url, index: tab.index + 1, openerTabId: tab.id });
+}
+
+// I segni e il ritaglio di un file modificabile. Il file può venire da chiunque: ogni segno si ricostruisce un campo
+// alla volta, come uno incollato (vedi rebuildObject), e quello che non torna resta fuori.
+function restoreEditable({ objects, crop }) {
+  const list = [];
+  for (const source of Array.isArray(objects) ? objects.slice(0, 5000) : []) {
+    try {
+      const obj = rebuildObject(source, 1);
+      if (obj.type === 'step' && Number.isFinite(source.seq)) obj.seq = source.seq;
+      if (obj.type === 'bubble') fitBubble(obj);
+      list.push(obj);
+    } catch {
+      // un segno che non si riconosce si lascia fuori
+    }
+  }
+  state.objects = list;
+  const { width, height } = state.base;
+  if (crop && [crop.x, crop.y, crop.w, crop.h].every(Number.isFinite) && crop.w >= 1 && crop.h >= 1
+    && crop.x >= 0 && crop.y >= 0 && crop.x + crop.w <= width && crop.y + crop.h <= height) {
+    state.crop = { x: crop.x, y: crop.y, w: crop.w, h: crop.h };
+  }
+}
 
 // --- Strumenti di verifica (vedi verify.js) ---
 // Si accendono dalla tendina dello scudo, accanto a «Salva»: dopo ogni salvataggio, nella stessa
@@ -1888,6 +2443,41 @@ function toggleDropdown(menu, anchor, place) {
   if (dropdown?.menu === menu) closeDropdown();
   else openDropdown(menu, anchor, place);
 }
+
+// --- Il formato (Radu, 20/12/2026) ---
+// Un pulsante con la tendina di Picantex al posto di quella di Chrome, che non ha sottomenu: PNG, JPEG, PDF e, sotto PDF,
+// i link. La scelta vera resta in #format (nascosta), che il resto dell'editor legge come prima. Le due scelte dei link
+// sono comodità dell'interfaccia, ricordate in questa pagina: «Link cliccabili» acceso di serie, «Elenco dei link in
+// fondo» spento. Un pallino su «PDF» quando almeno una è accesa.
+
+function showFormat() {
+  const format = formatSelect.value;
+  $('#format-label').textContent = formatSelect.selectedOptions[0].textContent;
+  $('#format-dot').hidden = !(format === 'pdf' && (linksOn() || linkListOn()));
+  for (const button of document.querySelectorAll('#format-menu [data-format]')) {
+    button.setAttribute('aria-checked', String(button.dataset.format === format));
+  }
+  $('#pdf-links').checked = linksOn();
+  $('#pdf-link-list').checked = linkListOn();
+  $('#format-menu .pdf-options').classList.toggle('off', format !== 'pdf');
+}
+
+$('#format-menu').addEventListener('click', (e) => {
+  const format = e.target.closest('[data-format]')?.dataset.format;
+  if (!format) return;
+  formatSelect.value = format;
+  formatSelect.dispatchEvent(new Event('change'));
+  closeDropdown();
+});
+formatSelect.addEventListener('change', showFormat);
+$('#pdf-links').addEventListener('change', () => {
+  localStorage.setItem('pdfLinks', $('#pdf-links').checked ? 'on' : 'off');
+  showFormat();
+});
+$('#pdf-link-list').addEventListener('change', () => {
+  localStorage.setItem('pdfLinkList', $('#pdf-link-list').checked ? 'on' : 'off');
+  showFormat();
+});
 
 function toggleOpenMenu() {
   // Accanto al documento, quante pagine contiene già (lo stesso numero del suo pulsante)
@@ -2127,7 +2717,7 @@ canvas.addEventListener('contextmenu', (e) => {
   commitText();
   menuPoint = toImage(e);
   const hit = objectAt(menuPoint);
-  if (hit) select(hit);
+  if (hit && !state.group.includes(hit)) select(hit);
   updateButtons(); // i livelli dipendono da dove sono i segni adesso
   menu.hidden = false;
   menu.style.left = `${Math.min(e.clientX, window.innerWidth - menu.offsetWidth - 8)}px`;
@@ -2151,6 +2741,11 @@ const actions = {
     chrome.tabs.create({ url: 'verify-file.html', index: tab.index + 1, openerTabId: tab.id });
   },
   'doc-toggle': () => toggleDocument(),
+  'editable-toggle': toggleEditable,
+  'format-menu': () => {
+    showFormat();
+    toggleDropdown($('#format-menu'), $('[data-action="format-menu"]'));
+  },
   'doc-open': () => toggleDocument(true),
   'step-sub': toggleSubStep,
   undo: () => travel(-1),
@@ -2232,9 +2827,14 @@ for (const control of [widthSelect, sizeSelect, formatSelect, languageSelect, zo
 }
 
 window.addEventListener('keydown', (e) => {
+  if ($('#ask').open) return; // una domanda aperta: i tasti sono suoi (Esc la chiude)
   const key = e.key.toLowerCase();
   const mod = e.ctrlKey || e.metaKey;
   if (key === 'escape' && !menu.hidden) return hideMenu();
+  if (key === 'escape' && !markMenu.hidden) {
+    markMenu.hidden = true;
+    return;
+  }
   if (key === 'escape' && dropdown) return closeDropdown();
   if (e.target === textEditor) {
     // Esc o Ctrl+Invio confermano il testo; tutti gli altri tasti servono per scrivere
@@ -2246,7 +2846,7 @@ window.addEventListener('keydown', (e) => {
   let handled = true;
   // Livelli: Ctrl+↑ e Ctrl+↓ di un passo, con Maiusc fino in cima o in fondo. Le frecce, a differenza
   // di [ e ], sono uguali su ogni tastiera, e Ctrl++ è già lo zoom del browser.
-  if (mod && state.selected && (key === 'arrowup' || key === 'arrowdown')) {
+  if (mod && chosen().length && (key === 'arrowup' || key === 'arrowdown')) {
     moveLayer(key === 'arrowup' ? (e.shiftKey ? 'front' : 'forward') : (e.shiftKey ? 'back' : 'backward'));
   } else if (mod && key === 'z') travel(e.shiftKey ? 1 : -1);
   else if (mod && key === 'y') travel(1);
@@ -2254,12 +2854,17 @@ window.addEventListener('keydown', (e) => {
   // La stampa del browser stamperebbe l'editor con tutte le sue barre: qui si stampa l'immagine
   else if (mod && key === 'p') print();
   // Con un oggetto selezionato Ctrl+C copia l'oggetto (vedi copyObject); senza, o con Maiusc, l'immagine
-  else if (mod && key === 'c' && (e.shiftKey || !state.selected)) copyImage();
+  else if (mod && key === 'c' && (e.shiftKey || !chosen().length)) copyImage();
+  // Ctrl+A: tutti i segni, con «Seleziona»
+  else if (mod && key === 'a' && state.objects.length) {
+    setTool('select');
+    selectMany(state.objects);
+  }
   else if (key === 'delete' || key === 'backspace') deleteSelected();
   else if (key === 'enter' && state.pendingCrop) applyCrop();
   else if (key === 'escape' && state.pendingCrop) cancelCrop();
   else if (key === 'escape' && state.tool === 'picker') setTool(state.toolBeforePicker);
-  else if (key === 'escape' && state.selected) select(null);
+  else if (key === 'escape' && chosen().length) select(null);
   else if (key === 'escape') setTool('select');
   else if (!mod && (key === '+' || key === '=')) stepZoom(1);
   else if (!mod && key === '-') stepZoom(-1);
@@ -2270,6 +2875,7 @@ window.addEventListener('keydown', (e) => {
 
 for (const swatch of document.querySelectorAll('[data-color]')) swatch.style.background = swatch.dataset.color;
 if (FORMATS.includes(localStorage.getItem('format'))) formatSelect.value = localStorage.getItem('format');
+showFormat();
 
 init().catch((error) => {
   console.error(error);

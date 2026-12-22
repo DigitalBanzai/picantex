@@ -329,7 +329,8 @@ async function deflate(data) {
 // light: immagini in JPEG invece che senza perdita: file molto più piccolo («Ottimizza»).
 // shrink, con light: quanto ridurre i pixel per lato («Salva per email»), mai sotto MIN_EMAIL_DENSITY.
 // onImage(index), facoltativa: chiamata prima di ogni immagine (avanzamento); se lancia un errore il PDF si ferma.
-export async function imagesToPdf(images, sheet = false, info = null, { light = false, shrink = 1, onImage = null } = {}) {
+// editable: il blocco di «Salva modificabile» (vedi editable.js), in un oggetto a sé a cui rimanda il catalogo
+export async function imagesToPdf(images, sheet = false, info = null, { light = false, shrink = 1, onImage = null, editable = null } = {}) {
   // Il PDF vuole la posizione in byte di ogni oggetto: le parti sono solo ASCII o binarie
   const parts = [];
   const offsets = [];
@@ -352,9 +353,11 @@ export async function imagesToPdf(images, sheet = false, info = null, { light = 
   const font = hasText ? next : 0;
   if (hasText) next += 6;
   const fontResource = hasText ? ` /Font << /F0 ${font} 0 R >>` : '';
+  const editableObject = editable ? next++ : 0;
   push('%PDF-1.4\n');
   push(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a])); // segnala che il file è binario
-  object(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  // Una chiave che i lettori non conoscono e quindi ignorano: solo Picantex sa che cosa farne
+  object(1, `<< /Type /Catalog /Pages 2 0 R${editable ? ` /PicantexEditable ${editableObject} 0 R` : ''} >>`);
 
   for (const [index, source] of images.entries()) {
     onImage?.(index);
@@ -396,7 +399,7 @@ export async function imagesToPdf(images, sheet = false, info = null, { light = 
       // I link di questo foglio, come le parole: quelli il cui centro cade nel suo tratto d'immagine
       const links = (image.links || []).filter((link) => {
         const middle = link.y + link.h / 2;
-        return middle >= sheet.top && middle < sheet.top + sheet.rows;
+        return middle >= sheet.top && middle < sheet.top + sheet.rows && asciiUrl(link.url ?? link.href);
       });
       const annotations = links.map(() => next++);
       const annots = annotations.length ? ` /Annots [${annotations.map((n) => `${n} 0 R`).join(' ')}]` : '';
@@ -409,7 +412,7 @@ export async function imagesToPdf(images, sheet = false, info = null, { light = 
         const top = sheet.height - sheet.y - (link.y - sheet.top) * scale;
         const rect = [left, top - link.h * scale, left + link.w * scale, top].map(number).join(' ');
         object(annotations[index], `<< /Type /Annot /Subtype /Link /Rect [${rect}] /Border [0 0 0] `
-          + `/A << /S /URI /URI ${pdfString(asciiUrl(link.url))} >> >>`);
+          + `/A << /S /URI /URI ${pdfString(asciiUrl(link.url ?? link.href))} >> >>`);
       }
       if (words.length) {
         // Con il testo le istruzioni diventano lunghe: si comprimono
@@ -474,6 +477,13 @@ export async function imagesToPdf(images, sheet = false, info = null, { light = 
     object(unicode, `<< /Length ${cmap.length} >>\nstream\n${cmap}endstream`);
   }
 
+  if (editable) {
+    offsets[editableObject] = position;
+    push(`${editableObject} 0 obj\n<< /Length ${editable.length} >>\nstream\n`);
+    push(editable);
+    push('\nendstream\nendobj\n');
+  }
+
   let infoReference = '';
   const entries = Object.entries(info || {}).filter(([, value]) => value);
   if (entries.length) {
@@ -492,9 +502,10 @@ export async function imagesToPdf(images, sheet = false, info = null, { light = 
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-// Una sola immagine, in una pagina della sua misura (o sui fogli scelti, con options.a4: il nome del foglio o true)
+// Una sola immagine, in una pagina della sua misura (o sui fogli scelti, con options.a4: il nome del foglio o true).
+// options.links: i suoi link cliccabili; options.after: immagini da mettere dopo (l'elenco dei link, vedi links.js)
 export function canvasToPdf(canvas, pixelsPerPoint, words, info, options) {
-  return imagesToPdf([{ canvas, pixelsPerPoint, words }], options?.a4 || false, info, options);
+  return imagesToPdf([{ canvas, pixelsPerPoint, words, links: options?.links }, ...(options?.after || [])], options?.a4 || false, info, options);
 }
 
 // Un indirizzo per un link del PDF, che lo vuole di soli caratteri ASCII: com'è scritto dal browser, che
@@ -503,7 +514,8 @@ export function canvasToPdf(canvas, pixelsPerPoint, words, info, options) {
 function asciiUrl(url) {
   try {
     const { href, protocol } = new URL(url);
-    return /^https?:$/.test(protocol) ? href : '';
+    // Pagine web e, dal 20/12/2026, indirizzi email (Radu: per le ricerche legali è fondamentale)
+    return /^(https?|mailto):$/.test(protocol) ? href : '';
   } catch {
     return '';
   }

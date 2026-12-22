@@ -8,6 +8,7 @@ import { buildBase } from './frames.js';
 import { encode, timeStamp } from './export.js';
 import { addStamp, embedStamp, pdfInfo, sha256, verifyEnabled } from './verify.js';
 import { chooseFolder, clip, freeName, hostOf, quietDownload, safeName, writeFile } from './files.js';
+import { linkListImages, linkListOn, linksOf, linksOn } from './links.js';
 
 await loadLanguage();
 localizePage();
@@ -82,6 +83,7 @@ async function summary(run) {
       open.textContent = t('batchOpenEditor');
       li.append(open);
       if (item.stopped) li.append(note(t('batchPartial')));
+      if (item.visibleOnly) li.append(note(t('batchVisibleOnly')));
       thumbnailOf(item.id).then((url) => { if (url) img.src = url; });
     } else if (item.parts) {
       li.append(title, host, note(t('batchLong', String(item.parts))));
@@ -200,6 +202,7 @@ async function toDocument() {
       order: Date.now() + index, // dopo tutte le altre, e fra loro nell'ordine delle schede
       created: Date.now(),
       captured: capture.captured ?? capture.created,
+      ads: capture.ads,
       blob: await encode(canvas, 'png'),
       thumb: await thumbnail(canvas),
       width: canvas.width,
@@ -208,6 +211,7 @@ async function toDocument() {
       title: capture.title || '',
       url: capture.url || '',
       words: wordsOf(capture),
+      links: linksOf(capture),
     });
     added++;
   }
@@ -256,11 +260,14 @@ async function toFiles(format) {
     const capture = await loadCapture(item.id);
     if (!capture) continue;
     const unit = capture.dpr || 1;
-    const meta = { url: capture.url, title: capture.title, captured: capture.captured ?? capture.created };
+    const meta = { url: capture.url, title: capture.title, captured: capture.captured ?? capture.created, ads: capture.ads };
     let image = await buildBase(capture);
     let words = format === 'pdf' ? wordsOf(capture) : undefined;
     if (verify) ({ canvas: image, words } = addStamp(image, meta, unit, words));
-    let blob = await encode(image, format, unit, words, verify ? pdfInfo(meta) : undefined);
+    // In PDF i link della pagina, cliccabili e, se si vuole, elencati in fondo (vedi links.js)
+    const links = format === 'pdf' ? linksOf(capture) : [];
+    const after = format === 'pdf' && linkListOn() ? linkListImages([{ label: '', links }], linksOn()) : [];
+    let blob = await encode(image, format, unit, words, verify ? pdfInfo(meta) : undefined, { links: linksOn() ? links : [], after });
     if (verify) blob = await embedStamp(blob, format, meta);
     const number = String(index + 1).padStart(2, '0');
     const name = verify ? clip(`${number} ${safeName(hostOf(capture.url))} ${safeName(capture.title)}`, 120) : number;

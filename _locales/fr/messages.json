@@ -38,6 +38,12 @@
   "popupPanelsTitle": {
     "message": "Pour les applications web où la page reste immobile et où une section défile à l'intérieur : quand l'option est activée, Page entière et Élément capturent toute cette section"
   },
+  "popupNoAds": {
+    "message": "Sans publicité"
+  },
+  "popupNoAdsTitle": {
+    "message": "Masque les publicités dans la capture seulement : la page reste telle quelle"
+  },
   "popupStop": {
     "message": "Arrêter la capture"
   },
@@ -121,6 +127,9 @@
   },
   "stampOpened": {
     "message": "Ouvert le $1"
+  },
+  "stampAdsHidden": {
+    "message": "Publicité masquée pendant la capture"
   },
   "fpTitle": {
     "message": "Empreinte du fichier (SHA-256)"
@@ -221,6 +230,9 @@
   "hintPanels": {
     "message": "Pour les applications web où la page reste immobile et où seule une partie défile, comme une boîte de réception ou un chat : avec l'interrupteur activé, Page entière et Élément capturent toute cette partie."
   },
+  "hintNoAds": {
+    "message": "Quand l'option est activée, Picantex masque les publicités pendant la capture : dans l'image et dans le PDF, le texte se resserre là où elles étaient. La page se charge normalement et redevient comme avant juste après. Avec les outils de vérification activés, le tampon l'indique."
+  },
   "hintVerify": {
     "message": "L'empreinte prouve que le fichier n'a pas changé depuis son enregistrement ; le tampon indique d'où vient l'image et quand elle a été capturée. Ils ne certifient pas que le contenu soit vrai."
   },
@@ -272,6 +284,9 @@
   "popupRestricted": {
     "message": "Sur cette page, Chrome n'autorise que la zone visible."
   },
+  "popupSplitHint": {
+    "message": "Sur cette moitié de la vue partagée, Chrome n'autorise que la zone visible. Pour capturer l'autre moitié, cliquez d'abord dessus, puis sur l'icône de Picantex."
+  },
   "popupDelayTitle": {
     "message": "Pour les menus et les infobulles qui se ferment quand vous cliquez ailleurs : ouvrez-les sur la page avant la fin du délai"
   },
@@ -292,6 +307,12 @@
   },
   "notePanelsOff": {
     "message": "Ici, le contenu défile à l'intérieur d'une section de la page, si bien que seule une partie a été capturée. Pour tout capturer, activez « Faire défiler aussi les sections internes » dans le menu de Picantex."
+  },
+  "adsHiddenOne": {
+    "message": "1 publicité masquée pendant la capture. S'il manque quelque chose, désactivez « Sans publicité » et capturez à nouveau."
+  },
+  "adsHidden": {
+    "message": "$1 publicités masquées pendant la capture. S'il manque quelque chose, désactivez « Sans publicité » et capturez à nouveau."
   },
   "errorTabChanged": {
     "message": "capture interrompue, l'onglet n'est plus au premier plan."
@@ -328,6 +349,30 @@
   },
   "formatTitle": {
     "message": "Format du fichier"
+  },
+  "pdfLinks": {
+    "message": "Liens cliquables"
+  },
+  "pdfLinksTitle": {
+    "message": "Dans le PDF, les liens de la page restent cliquables, les adresses e-mail aussi. Les adresses se retrouvent dans le PDF même quand elles ne sont pas écrites"
+  },
+  "pdfLinkList": {
+    "message": "Liste des liens à la fin"
+  },
+  "pdfLinkListTitle": {
+    "message": "À la fin du PDF, la liste de tous les liens de la capture, avec leur texte et leur adresse complète, à lire et à imprimer"
+  },
+  "linkListTitle": {
+    "message": "Liens de la capture"
+  },
+  "linkListIntro": {
+    "message": "Chaque lien visible dans la capture, avec son adresse complète. Les liens sous les flous et les masques n'y sont pas."
+  },
+  "linkListImage": {
+    "message": "Image $1"
+  },
+  "linkListNoText": {
+    "message": "(sans texte)"
   },
   "copy": {
     "message": "Copier"
@@ -472,6 +517,90 @@
   },
   "menuDelete": {
     "message": "Supprimer l'objet"
+  },
+  "markMoreTitle": {
+    "message": "Options de cette annotation"
+  },
+  "markDuplicate": {
+    "message": "Dupliquer"
+  },
+  "markCustomColor": {
+    "message": "Autre couleur"
+  },
+  "editableOn": {
+    "message": "Enregistrer modifiable"
+  },
+  "editableButton": {
+    "message": "Enregistrer modifiable : le fichier enregistré contient aussi l'original et les annotations, modifiables en le rouvrant dans Picantex"
+  },
+  "editableAskTitle": {
+    "message": "Enregistrer un fichier modifiable ?"
+  },
+  "editableWarning": {
+    "message": "N.B. : dans le fichier, Picantex met aussi l'image originale, sans annotations, et la liste des annotations. Quiconque a le fichier peut voir sous les flous et les masques : la confidentialité peut être compromise."
+  },
+  "editableWeight": {
+    "message": "Le fichier pèse environ le double."
+  },
+  "editableScopeCapture": {
+    "message": "Seulement pour cette capture"
+  },
+  "editableScopeSession": {
+    "message": "Jusqu'à la fermeture de Chrome"
+  },
+  "editableEnable": {
+    "message": "Activer"
+  },
+  "editableCancel": {
+    "message": "Annuler"
+  },
+  "editableSave": {
+    "message": "Enregistrer modifiable"
+  },
+  "editableNoMore": {
+    "message": "Ne plus afficher"
+  },
+  "editablePassword": {
+    "message": "Protéger par un mot de passe : sans lui, l'original ne peut pas être lu"
+  },
+  "editablePasswordField": {
+    "message": "Mot de passe"
+  },
+  "editablePasswordAgain": {
+    "message": "Répétez le mot de passe"
+  },
+  "editablePasswordLost": {
+    "message": "Si vous le perdez, l'image reste mais les annotations ne peuvent plus être modifiées."
+  },
+  "editablePasswordMismatch": {
+    "message": "Les deux mots de passe ne sont pas identiques."
+  },
+  "editablePasswordEmpty": {
+    "message": "Saisissez un mot de passe, ou décochez la case."
+  },
+  "editableSuffix": {
+    "message": "modifiable"
+  },
+  "editableOpened": {
+    "message": "Fichier modifiable : les annotations peuvent être changées."
+  },
+  "editableLockedTitle": {
+    "message": "Fichier modifiable protégé"
+  },
+  "editableLocked": {
+    "message": "Ce fichier modifiable est protégé par un mot de passe. Sans lui, il s'ouvre comme une image normale, avec les annotations figées."
+  },
+  "editableOpen": {
+    "message": "Ouvrir"
+  },
+  "editableOpenPlain": {
+    "message": "Ouvrir comme image"
+  },
+  "editableWrongPassword": {
+    "message": "Mot de passe incorrect."
+  },
+  "editableNotHere": {
+    "message": "Enregistré normalement : un fichier modifiable se fait avec « Cette image », en PNG (taille d'origine) ou en PDF."
   },
   "menuFront": {
     "message": "Mettre au premier plan"
@@ -1124,6 +1253,9 @@
   "popupTabs": {
     "message": "Capturer les $1 onglets sélectionnés"
   },
+  "popupTabsSplit": {
+    "message": "Capturer les 2 onglets côte à côte"
+  },
   "popupTabsNote": {
     "message": "La page entière de chacun, puis vous choisissez où les enregistrer"
   },
@@ -1172,11 +1304,11 @@
   "batchLong": {
     "message": "Page longue : elle est déjà dans la collection, en $1 parties."
   },
-  "batchSkipBlocked": {
-    "message": "Cette page ne se laisse pas capturer en entier."
+  "batchVisibleOnly": {
+    "message": "Seulement la zone visible : cette page ne se laisse pas capturer en entier."
   },
-  "batchSkipNotAllowed": {
-    "message": "Page de Chrome ou du store : elle ne peut pas être capturée."
+  "batchSkipRefused": {
+    "message": "Chrome ne permet pas de photographier cette page."
   },
   "batchSkipFailed": {
     "message": "La capture a échoué."
@@ -1242,7 +1374,7 @@
     "message": "Nouveautés de la $1 :"
   },
   "newsText": {
-    "message": "la page entière avec une touche, Alt+P ; les feuilles Letter et Legal à côté de l'A4 ; et dans l'aide, une recherche et un encadré pour retirer l'autorisation des onglets multiples."
+    "message": "« Sans publicité » dans le menu de l'icône ; dans l'éditeur, plusieurs annotations à la fois et le panneau « ⋯ » ; « Enregistrer modifiable », aussi avec un mot de passe ; et dans les PDF des liens cliquables, avec la liste complète à la fin si vous voulez."
   },
   "newsAll": {
     "message": "Toutes les nouveautés"

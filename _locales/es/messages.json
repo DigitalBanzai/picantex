@@ -38,6 +38,12 @@
   "popupPanelsTitle": {
     "message": "Para las aplicaciones web en las que la página no se mueve y se desplaza una sección interior: con el interruptor activado, Página completa y Elemento capturan esa sección entera"
   },
+  "popupNoAds": {
+    "message": "Sin publicidad"
+  },
+  "popupNoAdsTitle": {
+    "message": "Oculta la publicidad solo en la captura: la página no cambia"
+  },
   "popupStop": {
     "message": "Detener la captura"
   },
@@ -121,6 +127,9 @@
   },
   "stampOpened": {
     "message": "Abierta $1"
+  },
+  "stampAdsHidden": {
+    "message": "Publicidad oculta durante la captura"
   },
   "fpTitle": {
     "message": "Huella del archivo (SHA-256)"
@@ -221,6 +230,9 @@
   "hintPanels": {
     "message": "Para las aplicaciones web en las que la página está quieta y solo se desplaza una parte, como el correo o los chats: con el interruptor activado, Página completa y Elemento capturan esa parte entera."
   },
+  "hintNoAds": {
+    "message": "Con el interruptor activado, Picantex oculta la publicidad mientras captura: en la imagen y en el PDF el texto se cierra donde estaba. La página se carga con normalidad y justo después vuelve a quedar como estaba. Con las herramientas de verificación activadas, el sello lo indica."
+  },
   "hintVerify": {
     "message": "La huella demuestra que el archivo no ha cambiado desde que se guardó; el sello dice de dónde viene la imagen y cuándo se capturó. No certifican que el contenido sea verdadero."
   },
@@ -272,6 +284,9 @@
   "popupRestricted": {
     "message": "En esta página Chrome solo permite el área visible."
   },
+  "popupSplitHint": {
+    "message": "En esta mitad de la vista dividida Chrome solo permite el área visible. Para capturar la otra mitad, haz clic primero en ella y luego en el icono de Picantex."
+  },
   "popupDelayTitle": {
     "message": "Para menús y avisos que se cierran si haces clic en otro sitio: ábrelos en la página antes de que acabe el tiempo"
   },
@@ -292,6 +307,12 @@
   },
   "notePanelsOff": {
     "message": "Aquí el contenido se desplaza dentro de una sección de la página y solo se ha capturado una parte. Para capturarlo entero, activa «Desplazar secciones internas» en el menú de Picantex."
+  },
+  "adsHiddenOne": {
+    "message": "Se ha ocultado 1 anuncio durante la captura. Si falta algo, desactiva «Sin publicidad» y vuelve a capturar."
+  },
+  "adsHidden": {
+    "message": "Se han ocultado $1 anuncios durante la captura. Si falta algo, desactiva «Sin publicidad» y vuelve a capturar."
   },
   "errorTabChanged": {
     "message": "captura interrumpida, la pestaña ya no está en primer plano."
@@ -328,6 +349,30 @@
   },
   "formatTitle": {
     "message": "Formato del archivo"
+  },
+  "pdfLinks": {
+    "message": "Enlaces clicables"
+  },
+  "pdfLinksTitle": {
+    "message": "En el PDF los enlaces de la página siguen siendo clicables, también las direcciones de correo. Las direcciones quedan en el PDF aunque no se vean escritas"
+  },
+  "pdfLinkList": {
+    "message": "Lista de enlaces al final"
+  },
+  "pdfLinkListTitle": {
+    "message": "Al final del PDF, la lista de todos los enlaces de la captura, con su texto y la dirección completa, para leer e imprimir"
+  },
+  "linkListTitle": {
+    "message": "Enlaces de la captura"
+  },
+  "linkListIntro": {
+    "message": "Cada enlace que se ve en la captura, con la dirección completa. Los enlaces bajo desenfoques y coberturas no están."
+  },
+  "linkListImage": {
+    "message": "Imagen $1"
+  },
+  "linkListNoText": {
+    "message": "(sin texto)"
   },
   "copy": {
     "message": "Copiar"
@@ -472,6 +517,90 @@
   },
   "menuDelete": {
     "message": "Eliminar objeto"
+  },
+  "markMoreTitle": {
+    "message": "Opciones de esta marca"
+  },
+  "markDuplicate": {
+    "message": "Duplicar"
+  },
+  "markCustomColor": {
+    "message": "Otro color"
+  },
+  "editableOn": {
+    "message": "Guardar editable"
+  },
+  "editableButton": {
+    "message": "Guardar editable: el archivo guardado lleva dentro también el original y las marcas, para cambiarlas al reabrirlo en Picantex"
+  },
+  "editableAskTitle": {
+    "message": "¿Guardar un archivo editable?"
+  },
+  "editableWarning": {
+    "message": "Nota: dentro del archivo Picantex pone también la imagen original, sin marcas, y la lista de anotaciones. Quien tenga el archivo puede ver bajo los desenfoques y las coberturas: la privacidad puede verse comprometida."
+  },
+  "editableWeight": {
+    "message": "El archivo pesa aproximadamente el doble."
+  },
+  "editableScopeCapture": {
+    "message": "Solo para esta captura"
+  },
+  "editableScopeSession": {
+    "message": "Hasta que se cierre Chrome"
+  },
+  "editableEnable": {
+    "message": "Activar"
+  },
+  "editableCancel": {
+    "message": "Cancelar"
+  },
+  "editableSave": {
+    "message": "Guardar editable"
+  },
+  "editableNoMore": {
+    "message": "No volver a mostrar"
+  },
+  "editablePassword": {
+    "message": "Proteger con una contraseña: sin ella, el original no se puede leer"
+  },
+  "editablePasswordField": {
+    "message": "Contraseña"
+  },
+  "editablePasswordAgain": {
+    "message": "Repite la contraseña"
+  },
+  "editablePasswordLost": {
+    "message": "Si la pierdes, la imagen se queda pero las marcas ya no se pueden cambiar."
+  },
+  "editablePasswordMismatch": {
+    "message": "Las dos contraseñas no son iguales."
+  },
+  "editablePasswordEmpty": {
+    "message": "Escribe una contraseña o quita la marca."
+  },
+  "editableSuffix": {
+    "message": "editable"
+  },
+  "editableOpened": {
+    "message": "Archivo editable: las marcas se pueden cambiar."
+  },
+  "editableLockedTitle": {
+    "message": "Archivo editable protegido"
+  },
+  "editableLocked": {
+    "message": "Este archivo editable está protegido con una contraseña. Sin ella, se abre como una imagen normal, con las marcas fijas."
+  },
+  "editableOpen": {
+    "message": "Abrir"
+  },
+  "editableOpenPlain": {
+    "message": "Abrir como imagen"
+  },
+  "editableWrongPassword": {
+    "message": "Contraseña incorrecta."
+  },
+  "editableNotHere": {
+    "message": "Guardado normal: un archivo editable se hace con «Esta imagen», en PNG (tamaño original) o en PDF."
   },
   "menuFront": {
     "message": "Traer al frente"
@@ -1124,6 +1253,9 @@
   "popupTabs": {
     "message": "Capturar las $1 pestañas seleccionadas"
   },
+  "popupTabsSplit": {
+    "message": "Capturar las 2 pestañas en paralelo"
+  },
   "popupTabsNote": {
     "message": "La página completa de cada una, luego eliges dónde guardarlas"
   },
@@ -1172,11 +1304,11 @@
   "batchLong": {
     "message": "Página larga: ya está en la colección, en $1 partes."
   },
-  "batchSkipBlocked": {
-    "message": "Esta página no se deja capturar completa."
+  "batchVisibleOnly": {
+    "message": "Solo el área visible: esta página no se deja capturar entera."
   },
-  "batchSkipNotAllowed": {
-    "message": "Página de Chrome o de la tienda: no se puede capturar."
+  "batchSkipRefused": {
+    "message": "Chrome no deja fotografiar esta página."
   },
   "batchSkipFailed": {
     "message": "La captura no ha funcionado."
@@ -1242,7 +1374,7 @@
     "message": "Novedades de la $1:"
   },
   "newsText": {
-    "message": "la página completa con una tecla, Alt+P; las hojas Letter y Legal junto a A4; y en la ayuda, una búsqueda y un recuadro para quitar el permiso de varias pestañas."
+    "message": "«Sin publicidad» en el menú del icono; en el editor, varias marcas a la vez y el panel «⋯»; «Guardar editable», también con contraseña; y en los PDF enlaces clicables, con la lista completa al final si quieres."
   },
   "newsAll": {
     "message": "Todas las novedades"

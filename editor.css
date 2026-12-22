@@ -38,7 +38,7 @@ label { display: flex; align-items: center; gap: 4px; color: var(--muted); }
 .btn.accent { color: var(--accent); font-weight: 600; }
 .btn.icon, .btn.toggle { width: 30px; padding: 0; justify-content: center; }
 .btn.toggle { font-size: 15px; font-family: Georgia, serif; }
-.btn.toggle.active, .btn[data-tool].active, .btn[data-action="doc-toggle"].active {
+.btn.toggle.active, .btn[data-tool].active, .btn[data-action="doc-toggle"].active, .btn[data-action="editable-toggle"].active {
   background: var(--bar-hover); border-color: var(--accent); color: var(--accent);
 }
 .btn.danger { color: #ff8a80; border-color: #a04a4a; }
@@ -139,6 +139,35 @@ canvas { display: block; touch-action: none; }
   border-radius: 6px; background: var(--bar); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
+/* Tentativo: «⋯» sul segno scelto e il riquadro delle sue opzioni, accanto a lui */
+#mark-more {
+  position: absolute; width: 26px; height: 22px; padding: 0 0 4px; border: 1px solid var(--line); border-radius: 11px;
+  background: var(--bar); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+#mark-more:hover { border-color: var(--accent); }
+#mark-menu {
+  position: fixed; z-index: 40; display: grid; gap: 8px; width: 216px; padding: 9px 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: rgba(51, 54, 59, 0.96); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+#mark-menu[hidden] { display: none; }
+#mark-menu .swatches { display: flex; justify-content: space-between; align-items: center; }
+#mark-menu .swatches button, #mark-menu .swatches .custom {
+  width: 22px; height: 22px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 50%; cursor: pointer;
+}
+#mark-menu .swatches .custom {
+  position: relative; display: grid; place-items: center; color: var(--ink); font-size: 16px; line-height: 1;
+  background: conic-gradient(#e53935, #ffeb3b, #43a047, #1e88e5, #8e24aa, #e53935);
+  text-shadow: 0 0 3px #000;
+}
+#mark-menu .swatches .custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+#mark-menu .prop { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
+#mark-menu .prop[hidden] { display: none; }
+#mark-menu .prop > label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+#mark-menu .actions { display: flex; gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+#mark-menu .actions svg { width: 18px; height: 18px; }
+/* Elimina a destra, staccato dagli altri: non lo si preme per sbaglio */
+#mark-menu .actions .danger { margin-left: auto; }
+
 #message { max-width: 520px; margin: 80px auto; font-size: 15px; text-align: center; }
 
 /* Editor aperto senza una cattura: invito a fornire un'immagine */
@@ -171,7 +200,7 @@ canvas { display: block; touch-action: none; }
 /* --- Tendine della barra in alto: «Apri» e la verifica (vedi editor.js) --- */
 
 .btn .caret { width: 12px; height: 12px; margin-left: -3px; }
-.btn[data-action="verify-menu"].on, .btn[data-action="open-menu"].open, .btn[data-action="verify-menu"].open {
+.btn[data-action="verify-menu"].on, .btn[data-action="open-menu"].open, .btn[data-action="verify-menu"].open, .btn[data-action="format-menu"].open {
   background: var(--bar-hover); border-color: var(--accent); color: var(--accent);
 }
 .dropdown {
@@ -463,3 +492,41 @@ body:has(#rate-box) #rate .rate-tip { display: none; } /* con l'invito aperto la
 #rate-box .close:hover { background: #4b5058; color: #fff; }
 @keyframes rate-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { #rate-box { animation: none; } }
+
+/* «Salva modificabile»: le domande prima di accenderlo e prima di salvare */
+#ask {
+  width: min(460px, calc(100vw - 40px)); padding: 18px 20px 16px; border: 1px solid var(--line); border-radius: 10px;
+  background: #33363b; color: var(--ink); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+}
+#ask::backdrop { background: rgba(0, 0, 0, 0.45); }
+#ask h2 { margin: 0 0 10px; font-size: 16px; }
+#ask p { margin: 0 0 10px; line-height: 1.45; }
+#ask .note { color: var(--muted); font-size: 13px; }
+#ask label.choice-line { display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
+#ask input[type="password"] {
+  width: 100%; box-sizing: border-box; margin: 4px 0 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px;
+  background: #24262a; color: var(--ink); font: inherit;
+}
+#ask .passwords[hidden] { display: none; }
+#ask .error { color: #ff8a80; font-size: 13px; min-height: 1em; margin: 0 0 6px; }
+#ask .buttons { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 12px; }
+#ask .buttons .left { margin-right: auto; }
+#ask .btn { border-color: var(--line); }
+#ask .btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* Salva con «Salva modificabile» acceso: una matitina sul pulsante, perché il prossimo file porta l'originale */
+#topbar [data-action="save"].editable { position: relative; }
+#topbar [data-action="save"].editable::after {
+  content: "✎"; position: absolute; top: -6px; right: -6px; width: 15px; height: 15px; border-radius: 50%;
+  background: #f29900; color: #000; font-size: 11px; line-height: 15px; text-align: center;
+}
+
+/* Il formato (20/12/2026): pulsante con la tendina di Picantex; sotto PDF, i link */
+.btn[data-action="format-menu"] { border-color: var(--line); background: #26282c; gap: 4px; padding: 0 6px 0 8px; }
+#format-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+#format-menu { min-width: 270px; }
+#format-menu > button .check { visibility: hidden; }
+#format-menu > button[aria-checked="true"] .check { visibility: visible; }
+#format-menu > button[aria-checked="true"] { color: var(--accent); }
+#format-menu .pdf-options { margin: 0 0 2px 18px; padding-left: 8px; border-left: 2px solid var(--line); }
+#format-menu .pdf-options .switch { padding: 6px 8px; font-size: 13px; }
+#format-menu .pdf-options.off { opacity: 0.55; }

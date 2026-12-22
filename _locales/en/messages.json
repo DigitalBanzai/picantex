@@ -38,6 +38,12 @@
   "popupPanelsTitle": {
     "message": "For web apps where the page stays still and a section scrolls inside it: when switched on, Full page and Element capture that section in full"
   },
+  "popupNoAds": {
+    "message": "No ads"
+  },
+  "popupNoAdsTitle": {
+    "message": "Hides ads in the capture only: the page stays as it is"
+  },
   "popupStop": {
     "message": "Stop the capture"
   },
@@ -121,6 +127,9 @@
   },
   "stampOpened": {
     "message": "Opened $1"
+  },
+  "stampAdsHidden": {
+    "message": "Ads hidden during the capture"
   },
   "fpTitle": {
     "message": "File fingerprint (SHA-256)"
@@ -221,6 +230,9 @@
   "hintPanels": {
     "message": "For web apps where the page stays still and only a part scrolls, like an inbox or a chat: with the switch on, Full page and Element capture that part in full."
   },
+  "hintNoAds": {
+    "message": "With the switch on, Picantex hides ads while it captures: in the image and in the PDF the text closes up where they were. The page loads as usual and goes back to how it was right after. With the verification tools on, the stamp says so."
+  },
   "hintVerify": {
     "message": "The fingerprint proves the file has not changed since it was saved; the stamp says where the image comes from and when it was captured. They do not certify that the content is true."
   },
@@ -272,6 +284,9 @@
   "popupRestricted": {
     "message": "On this page Chrome only allows the visible area."
   },
+  "popupSplitHint": {
+    "message": "On this half of the split view Chrome allows only the visible area. To capture the other half, click it first and then the Picantex icon."
+  },
   "popupDelayTitle": {
     "message": "For menus and hints that close when you click elsewhere: open them on the page before the time runs out"
   },
@@ -292,6 +307,12 @@
   },
   "notePanelsOff": {
     "message": "Here the content scrolls inside a section of the page, so only part of it was captured. To capture all of it, turn on “Scroll inner sections too” in the Picantex menu."
+  },
+  "adsHiddenOne": {
+    "message": "1 ad hidden during the capture. If something is missing, turn off “No ads” and capture again."
+  },
+  "adsHidden": {
+    "message": "$1 ads hidden during the capture. If something is missing, turn off “No ads” and capture again."
   },
   "errorTabChanged": {
     "message": "capture interrupted, the tab is no longer in the foreground."
@@ -328,6 +349,30 @@
   },
   "formatTitle": {
     "message": "File format"
+  },
+  "pdfLinks": {
+    "message": "Clickable links"
+  },
+  "pdfLinksTitle": {
+    "message": "In the PDF the page's links stay clickable, email addresses too. The addresses end up in the PDF even when they are not written out"
+  },
+  "pdfLinkList": {
+    "message": "List of links at the end"
+  },
+  "pdfLinkListTitle": {
+    "message": "At the end of the PDF, the list of every link in the capture, with its text and full address, to read and print"
+  },
+  "linkListTitle": {
+    "message": "Links in the capture"
+  },
+  "linkListIntro": {
+    "message": "Every link you can see in the capture, with its full address. Links under blurs and covers are left out."
+  },
+  "linkListImage": {
+    "message": "Image $1"
+  },
+  "linkListNoText": {
+    "message": "(no text)"
   },
   "copy": {
     "message": "Copy"
@@ -472,6 +517,90 @@
   },
   "menuDelete": {
     "message": "Delete object"
+  },
+  "markMoreTitle": {
+    "message": "Options for this mark"
+  },
+  "markDuplicate": {
+    "message": "Duplicate"
+  },
+  "markCustomColor": {
+    "message": "Another colour"
+  },
+  "editableOn": {
+    "message": "Save editable"
+  },
+  "editableButton": {
+    "message": "Save editable: the saved file also carries the original and the marks, to be changed by reopening it in Picantex"
+  },
+  "editableAskTitle": {
+    "message": "Save an editable file?"
+  },
+  "editableWarning": {
+    "message": "Note: inside the file Picantex also puts the original image, without marks, and the list of annotations. Anyone who has the file can see under blurs and covers: privacy may be compromised."
+  },
+  "editableWeight": {
+    "message": "The file is about twice as heavy."
+  },
+  "editableScopeCapture": {
+    "message": "Only for this capture"
+  },
+  "editableScopeSession": {
+    "message": "Until Chrome is closed"
+  },
+  "editableEnable": {
+    "message": "Turn on"
+  },
+  "editableCancel": {
+    "message": "Cancel"
+  },
+  "editableSave": {
+    "message": "Save editable"
+  },
+  "editableNoMore": {
+    "message": "Don't show again"
+  },
+  "editablePassword": {
+    "message": "Protect with a password: without it, the original cannot be read"
+  },
+  "editablePasswordField": {
+    "message": "Password"
+  },
+  "editablePasswordAgain": {
+    "message": "Repeat the password"
+  },
+  "editablePasswordLost": {
+    "message": "If you lose it, the image stays but the marks can no longer be changed."
+  },
+  "editablePasswordMismatch": {
+    "message": "The two passwords are not the same."
+  },
+  "editablePasswordEmpty": {
+    "message": "Type a password, or untick the box."
+  },
+  "editableSuffix": {
+    "message": "editable"
+  },
+  "editableOpened": {
+    "message": "Editable file: the marks can be changed."
+  },
+  "editableLockedTitle": {
+    "message": "Protected editable file"
+  },
+  "editableLocked": {
+    "message": "This editable file is protected by a password. Without it, it opens as a normal image, with the marks fixed."
+  },
+  "editableOpen": {
+    "message": "Open"
+  },
+  "editableOpenPlain": {
+    "message": "Open as an image"
+  },
+  "editableWrongPassword": {
+    "message": "Wrong password."
+  },
+  "editableNotHere": {
+    "message": "Saved as a normal file: an editable file is made with “This image”, as PNG (original size) or PDF."
   },
   "menuFront": {
     "message": "Bring to front"
@@ -1124,6 +1253,9 @@
   "popupTabs": {
     "message": "Capture the $1 selected tabs"
   },
+  "popupTabsSplit": {
+    "message": "Capture the 2 tabs side by side"
+  },
   "popupTabsNote": {
     "message": "Full page of each, then choose where to save them"
   },
@@ -1172,11 +1304,11 @@
   "batchLong": {
     "message": "Long page: it is already in the collection, in $1 parts."
   },
-  "batchSkipBlocked": {
-    "message": "This page cannot be captured as a full page."
+  "batchVisibleOnly": {
+    "message": "Only the visible area: this page cannot be captured in full."
   },
-  "batchSkipNotAllowed": {
-    "message": "Chrome or store page: it cannot be captured."
+  "batchSkipRefused": {
+    "message": "Chrome does not allow photos of this page."
   },
   "batchSkipFailed": {
     "message": "Capture failed."
@@ -1242,7 +1374,7 @@
     "message": "New in $1:"
   },
   "newsText": {
-    "message": "the full page with one key, Alt+P; Letter and Legal sheets next to A4; and in the help, a search and a box to remove the multi-tab permission."
+    "message": "“No ads” in the icon's menu; in the editor, several marks together and the «⋯» panel; “Save editable”, also with a password; and in PDFs clickable links, with the full list at the end if you want."
   },
   "newsAll": {
     "message": "All the news"

@@ -34,11 +34,12 @@ export function stampTime(ms) {
     + `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())} ${zone}`;
 }
 
-// meta: { url, title, captured }. Una cattura ha l'indirizzo della pagina; un file aperto dal computer
+// meta: { url, title, captured, ads }. Una cattura ha l'indirizzo della pagina; un file aperto dal computer
 // (immagine o pagina di un PDF) ha solo il suo nome, e l'ora è quella in cui è stato aperto.
+// ads: quante pubblicità «Senza pubblicità» ha nascosto durante la cattura; il timbro lo dichiara (Radu, 13/12/2026)
 function stampLines(meta) {
   const when = t(meta.url ? 'stampCaptured' : 'stampOpened', stampTime(meta.captured ?? Date.now()));
-  return [meta.url || meta.title || '', `${when} · Picantex`].filter(Boolean);
+  return [meta.url || meta.title || '', `${when} · Picantex`, meta.ads > 0 ? t('stampAdsHidden') : ''].filter(Boolean);
 }
 
 // Il timbro in una riga sola, per le proprietà dei file

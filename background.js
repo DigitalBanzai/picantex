@@ -2,7 +2,7 @@ import { pickElement, selectArea } from './content_selection.js';
 import { loadLanguage, t } from './i18n.js';
 import { buildBase } from './frames.js';
 import { closeCaptureWindow, moveBack, moveIn, openCaptureWindow, retryTabs } from './capture-window.js';
-import { countPages, pageIds, purgeOldCaptures, removeStaleDatabases, saveCapture, savePage } from './store.js';
+import { countPages, loadPages, pageIds, purgeOldCaptures, removeStaleDatabases, saveCapture, savePage, savePages } from './store.js';
 // <notes>
 import {
   addPanelNote, focusInPanel, incognitoSession, isNoteKey, listNotes, NOTE_PREFIX, noteMemory, notesAllowed, notesChanged,
@@ -45,6 +45,49 @@ const INCOGNITO = chrome.extension.inIncognitoContext;
 // È spenta finché non la accende: senza, si cattura solo ciò che scorre con la pagina.
 // «Scorri anche le sezioni interne»: acceso di serie (dalla 1.10), chi non lo vuole lo spegne
 const followsPanels = async () => (await chrome.storage.local.get('panels')).panels !== false;
+// «Senza pubblicità» (1.13): spento di serie, chi lo vuole lo accende dal menu dell'icona
+const hidesAds = async () => (await chrome.storage.local.get('noAds')).noAds === true;
+
+// Nasconde le pubblicità prima dello scatto, se l'utente lo ha chiesto (vedi pageHideAds). area: un'area disegnata
+// sulla pagina, che non deve spostarsi. Restituisce quante ne ha nascoste; una pagina dove gli script non sono
+// ammessi resta com'è.
+// null: l'interruttore è spento, non c'è niente da rimettere a posto. inView: solo ciò che si vede nella finestra (una
+// foto sola, senza scorrere): il resto non finirebbe comunque nell'immagine, e il numero nell'avviso sarebbe falso.
+async function hideAds(tab, area = false, inView = false) {
+  if (!(await hidesAds())) return null;
+  return runInPage(tab, pageHideAds, [AD_RULES, area, inView]).catch(() => 0);
+}
+// Quante pubblicità sono state nascoste finora in questa scheda (anche quelle comparse scorrendo)
+const adsHidden = (tab) => runInPage(tab, () => window.__picantexAds?.count || 0).catch(() => 0);
+// Rimette le pubblicità al loro posto: per le catture che non passano da pageRestore
+const showAds = (tab) => runInPage(tab, () => window.__picantexAds?.restore()).catch(() => {});
+
+// Le regole di «Senza pubblicità»: nostre, scritte qui, niente elenchi esterni (Radu, 13/12/2026). Prudenti: meglio
+// lasciare una pubblicità che togliere un pezzo di articolo (vedi pageHideAds per ciò che non si tocca mai).
+const AD_RULES = {
+  // Spazi pubblicitari riconoscibili dal loro nome: Google (AdSense, Ad Manager), AMP, Taboola e Outbrain
+  selectors: [
+    'ins.adsbygoogle', '[id^="google_ads_iframe"]', '[id^="aswift_"]', 'div[id^="div-gpt-ad"]', '[data-google-query-id]',
+    'amp-ad',
+  ],
+  // Riquadri di «contenuti sponsorizzati»: hanno dentro molti titoli, e la regola sul testo vero non vale per loro
+  feeds: ['.trc_related_container', '[id^="taboola-"]', '.OUTBRAIN', '.ob-widget', 'amp-embed[type="taboola"]', 'amp-embed[type="outbrain"]'],
+  // Cornici che caricano da indirizzi pubblicitari noti
+  hosts: [
+    'doubleclick.net', 'googlesyndication.com', 'googleadservices.com', 'adservice.google.com', 'amazon-adsystem.com',
+    'adnxs.com', 'criteo.com', 'criteo.net', 'teads.tv', 'smartadserver.com', 'rubiconproject.com', 'pubmatic.com',
+    'openx.net', 'adform.net', 'yieldlab.net', '360yield.com', 'seedtag.com', '3lift.com', 'taboola.com', 'outbrain.com',
+  ],
+  // Nomi di classe o id che le pagine danno agli spazi pubblicitari: uguali, o seguiti da «-» o «_»
+  names: ['adv', 'advert', 'advertisement', 'advertising', 'adslot', 'ad-slot', 'adunit', 'ad-unit', 'gpt-ad', 'dfp-ad', 'banner-adv', 'box-adv'],
+  // …e questi solo uguali: «ad-» comincia troppe parole (address, admin)
+  exact: ['ad', 'ads', 'ad-container', 'ad-wrapper', 'ad-banner'],
+  // Le etichette sopra o sotto uno spazio pubblicitario, nelle cinque lingue e in inglese
+  labels: [
+    'pubblicità', 'pubblicita', 'sponsorizzato', 'contenuto sponsorizzato', 'advertisement', 'advertising', 'ad', 'ads',
+    'sponsored', 'publicidad', 'anuncio', 'patrocinado', 'anzeige', 'werbung', 'gesponsert', 'publicité', 'sponsorisé',
+  ],
+};
 
 // Testi che vivono fuori dalle pagine dell'estensione: menu contestuale e suggerimento sull'icona.
 // Una volta per volta: due rifacimenti accavallati (la lingua cambiata due volte di fila, o l'avvio
@@ -134,8 +177,16 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'capture') {
-    // Richiesta dal popup: scheda e modalità scelte dall'utente
-    chrome.tabs.get(message.tabId).then((tab) => capture(message.mode, tab, message.seconds), () => {});
+    // Richiesta dal popup: scheda e modalità scelte dall'utente. Nella vista divisa può essere l'altra metà (l'articolo
+    // accanto a Jumpy, vedi popup.js): prima la si porta davanti, perché Chrome fotografa la metà attiva
+    chrome.tabs.get(message.tabId).then(async (tab) => {
+      if (!tab.active) {
+        await chrome.tabs.update(tab.id, { active: true });
+        await sleep(300);
+        tab = await chrome.tabs.get(tab.id);
+      }
+      capture(message.mode, tab, message.seconds);
+    }, () => {});
     sendResponse(true);
   } else if (message.type === 'selection-done' && sender.tab) {
     // L'utente ha finito di tracciare il rettangolo sulla pagina
@@ -261,7 +312,10 @@ async function captureTabs(tabIds) {
       const item = { title: tab.title || '', url: tab.url || '' };
       items.push(item);
       if (batchRun.stop) { item.skipped = 'batchSkipStopped'; continue; }
-      if (!/^(https?|file):/i.test(tab.url || '')) { item.skipped = 'batchSkipNotAllowed'; continue; }
+      // Una pagina di Chrome, dello store o di un'altra estensione (Jumpy): niente pagina intera, ma la parte visibile
+      // sì, come con una scheda sola (Radu, 15/12/2026). Chrome la lascia fotografare solo alla scheda su cui si è
+      // cliccata l'icona; per le altre il riepilogo lo dice.
+      const onlyVisible = !/^(https?|file):/i.test(tab.url || '');
       let place = null;
       try {
         // Con la finestra di cattura la scheda vi si sposta: la persona resta libera nella sua finestra.
@@ -277,12 +331,15 @@ async function captureTabs(tabIds) {
         const current = await chrome.tabs.get(tab.id);
         Object.assign(item, { title: current.title || item.title, url: current.url || item.url });
         batchRun.tab = current;
-        const result = await captureFull(current, false, null, null, true).finally(() => { batchRun.tab = null; });
+        const result = await (onlyVisible ? batchVisible(current) : captureFull(current, false, null, null, true)
+          .catch((error) => (error?.message === 'batchSkipBlocked' ? batchVisible(current) : Promise.reject(error))))
+          .finally(() => { batchRun.tab = null; });
         if (!result) item.skipped = 'batchSkipFailed';
         else Object.assign(item, result);
       } catch (error) {
-        console.error(error);
-        item.skipped = /^batchSkip/.test(error?.message) ? error.message : 'batchSkipFailed';
+        const known = /^batchSkip/.test(error?.message); // un motivo da dire nel riepilogo, non un errore
+        if (!known) console.error(error);
+        item.skipped = known ? error.message : 'batchSkipFailed';
       } finally {
         if (place) await moveBack(tab.id, place);
       }
@@ -296,6 +353,23 @@ async function captureTabs(tabIds) {
   await chrome.storage.session.set({ [`batch:${run}`]: { created: Date.now(), items, before } });
   const last = await chrome.tabs.get(tabIds.at(-1)).catch(() => null);
   await chrome.tabs.create({ url: `batch.html?run=${run}`, windowId: last?.windowId ?? windowId, index: last ? last.index + 1 : undefined });
+}
+
+// Una scheda della serie che non si lascia catturare per intero: la sua parte visibile, come con una scheda sola.
+// Se Chrome non lascia fotografare nemmeno quella, la serie la salta e il riepilogo dice perché.
+async function batchVisible(tab) {
+  let blob;
+  try {
+    blob = await grab(tab);
+  } catch {
+    throw new Error('batchSkipRefused');
+  }
+  const id = crypto.randomUUID();
+  await saveCapture({
+    id, created: Date.now(), title: tab.title || '', url: tab.url || '', pdf: false, tabId: tab.id,
+    mode: 'visible', frames: [{ blob, y: 0 }],
+  });
+  return { id, visibleOnly: true };
 }
 
 // Rimette davanti la scheda della serie e aspetta che Chrome la ridisegni
@@ -385,13 +459,21 @@ function readText(tab) {
 }
 
 async function captureVisible(tab, extra = {}) {
-  const text = await readText(tab);
-  const blob = await grab(tab);
+  // «Senza pubblicità»: un'area disegnata sulla pagina resta ferma, le pubblicità vi diventano uno spazio vuoto
+  const ads = await hideAds(tab, extra.mode === 'selection', true);
+  let text;
+  let blob;
+  try {
+    text = await readText(tab);
+    blob = await grab(tab);
+  } finally {
+    if (ads !== null) await showAds(tab);
+  }
   const { vw, ...rest } = extra;
   // Un'area scelta sulla pagina si ritaglia, e il testo si colloca, con le misure della foto (vedi photoScale)
   if (vw && rest.dpr) rest.dpr = await photoScale(blob, vw, rest.dpr);
   if (text?.vw) text.scale = await photoScale(blob, text.vw, text.scale);
-  await openEditor(tab, { mode: 'visible', frames: [{ blob, y: 0 }], text, ...rest });
+  await openEditor(tab, { mode: 'visible', frames: [{ blob, y: 0 }], text, ...rest, ads: ads || undefined });
 }
 
 // Cattura l'area visibile dopo un conto alla rovescia: dà il tempo di aprire menu e
@@ -470,7 +552,14 @@ async function runInPage(tab, func, args = []) {
 // Cattura l'elemento scelto dall'utente. Se si vede tutto basta uno scatto; se è più grande della
 // finestra, o è un riquadro con del contenuto nascosto, lo si fa scorrere e si tiene solo la sua area.
 async function captureElement(tab) {
-  const view = await runInPage(tab, pageRevealElement, [await followsPanels()]);
+  // «Senza pubblicità»: prima di misurare l'elemento, che senza le pubblicità può essere più corto
+  const ads = await hideAds(tab);
+  let view = null;
+  try {
+    view = await runInPage(tab, pageRevealElement, [await followsPanels()]);
+  } finally {
+    if (!view && ads !== null) await showAds(tab);
+  }
   if (!view) throw new Error('errorElementGone'); // chiave: la traduce l'editor
   if (!view.fits) return captureFull(tab, true);
   let blob;
@@ -489,6 +578,7 @@ async function captureElement(tab) {
     dpr: await photoScale(blob, view.vw, view.dpr),
     text,
     note: view.missed ? 'notePanelsOff' : undefined,
+    ads: ads || undefined,
   });
 }
 
@@ -506,6 +596,8 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
   if (resumeFrom === null) await dropResume(tab.id);
 
   let page;
+  // «Senza pubblicità»: prima di misurare la pagina, che senza le pubblicità è più corta (le toglie pageRestore)
+  const noAds = (await hideAds(tab)) !== null;
   try {
     await chrome.scripting.insertCSS({ target, css: CAPTURE_CSS });
     page = await runInPage(tab, pagePrepare, [MAX_FULL_HEIGHT, MAX_TOTAL_CSS, usePicked, await followsPanels(), resumeFrom]);
@@ -622,15 +714,18 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
       // Con un riquadro che scorre, nella parte c'è anche ciò che gli sta sopra e sotto (around)
       const around = page.layout === 'page' ? page.view.h - page.clip.h : 0;
       if (page.staged && shots.length && (scrolledTo + seenHeight(page) - top() + around) * page.dpr > MAX_FULL_HEIGHT) {
+        if (noAds) page.ads = await adsHidden(tab);
         parts.push(await savePart(tab, page, shots, scrolledTo, started, top(), !resuming && !parts.length));
         shots = [];
       }
-      shots.push({ blob, y: scrolledTo, words: text?.words, index, bar });
+      shots.push({ blob, y: scrolledTo, words: text?.words, links: text?.links, index, bar });
     }
   } finally {
     setBadge(tab, '');
     progress.delete(tab.id);
     stopTracking(tab);
+    // Anche quelle comparse scorrendo; le conta prima che pageRestore le rimetta al loro posto
+    if (noAds && page) page.ads = await adsHidden(tab);
     await runInPage(tab, pageRestore).catch(() => {});
     await chrome.scripting.removeCSS({ target, css: CAPTURE_CSS }).catch(() => {});
   }
@@ -657,6 +752,9 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
     // sarebbe una pagina con il solo timbro.
     const lastPart = await savePart(tab, page, shots, null, started, top(), !resuming && !parts.length, parts.length > 0);
     if (lastPart) parts.push(lastPart);
+    // Una pubblicità comparsa scorrendo, dopo che le prime parti erano già nella raccolta: il timbro di tutte le parti
+    // deve dirlo, la cattura è una sola
+    if (page.ads) await markPartsAds(parts.map((part) => part.id), page.ads);
     new BroadcastChannel('document').postMessage('changed'); // le schede dell'editor già aperte aggiornano il pannello
     if (batch) return { parts: parts.length, stopped: stopped || pageChanged };
     const [first] = parts;
@@ -664,12 +762,13 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
       mode: 'full',
       dpr: page.dpr,
       frames: [{ blob: first.blob, y: 0 }],
-      text: { scale: 1, words: first.words },
+      text: { scale: 1, words: first.words, links: first.links },
       docPage: first.id,
       captured: started,
       long: { parts: parts.length, resumed: resuming, before, ids: parts.map((part) => part.id) },
       resume,
       note: lostNote || (stopped ? 'noteStopped' : page.truncated ? 'noteTruncated' : undefined),
+      ads: page.ads || undefined,
     });
     return;
   }
@@ -684,7 +783,7 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
     const id = crypto.randomUUID();
     await saveCapture({
       id, created: Date.now(), captured: started, title: tab.title || '', url: tab.url || '', pdf: false, tabId: tab.id,
-      mode: 'full', dpr: page.dpr, ...arranged,
+      mode: 'full', dpr: page.dpr, ...arranged, ads: page.ads || undefined,
     });
     return { id, stopped: stopped || pageChanged };
   }
@@ -694,7 +793,16 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
     resume,
     ...arranged,
     note: lostNote || (stopped ? 'noteStopped' : page.truncated ? 'noteTruncated' : page.missed ? 'notePanelsOff' : undefined),
+    ads: page.ads || undefined,
   });
+}
+
+// «Senza pubblicità» in una cattura a tappe: tutte le sue parti nella raccolta dicono quante pubblicità sono state
+// nascoste (vedi savePart); quelle salvate prima che ne comparisse una scorrendo si aggiornano qui
+async function markPartsAds(ids, ads) {
+  const wanted = new Set(ids);
+  const stale = (await loadPages()).filter((part) => wanted.has(part.id) && part.ads !== ads);
+  if (stale.length) await savePages(stale.map((part) => ({ ...part, ads })));
 }
 
 // Chrome dà l'accesso alla pagina con il clic sull'icona (activeTab) e lo toglie quando la pagina si ricarica o
@@ -772,14 +880,20 @@ async function savePart(tab, page, shots, end, captured, top = shots[0].y, head 
     // (si legge solo se il centro si vede), così sul confine fra due parti non si perde e non si ripete
     .filter((word) => word.y + word.h / 2 >= 0 && word.y + word.h / 2 < height)
     .map((word) => ({ t: word.t, s: word.s, x: word.x * scale, y: word.y * scale, w: word.w * scale, h: word.h * scale }));
+  // I link come le parole: quelli il cui centro cade in questa parte
+  const links = (arranged.text.links || [])
+    .map((link) => ({ ...link, y: link.y - offset }))
+    .filter((link) => link.y + link.h / 2 >= 0 && link.y + link.h / 2 < height)
+    .map((link) => ({ href: link.href, t: link.t, x: link.x * scale, y: link.y * scale, w: link.w * scale, h: link.h * scale }));
   const blob = await canvas.convertToBlob({ type: 'image/png' });
   const id = crypto.randomUUID();
   await savePage({
     id, order: Date.now(), created: Date.now(), captured, blob, thumb: await partThumbnail(canvas),
-    width: canvas.width, height: canvas.height, unit: scale, title: tab.title || '', url: tab.url || '', words,
+    width: canvas.width, height: canvas.height, unit: scale, title: tab.title || '', url: tab.url || '', words, links,
     group: page.group, // la cattura a cui appartiene: nella raccolta e in «Salva» le parti sono «Tutta la cattura»
+    ads: page.ads || undefined, // «Senza pubblicità»: quante ne sono state nascoste (il timbro lo dice, vedi verify.js)
   });
-  return { id, blob, words };
+  return { id, blob, words, links };
 }
 
 // Altezza di ciò che si vede a ogni scatto: la finestra, oppure il riquadro che scorre
@@ -872,7 +986,7 @@ function arrange(page, shots, { start = shots[0].y, head = true, tail = true } =
 
   return {
     frames: pieces.map(({ shot, ...place }) => ({ blob: shot.blob, ...place })),
-    text: { scale: page.dpr, words: arrangeWords(pieces) },
+    text: { scale: page.dpr, words: arrangeWords(pieces), links: arrangeWords(pieces, 'links') },
     rect,
     ...extra,
   };
@@ -880,19 +994,22 @@ function arrange(page, shots, { start = shots[0].y, head = true, tail = true } =
 
 // Porta le parole lette a ogni scatto nella posizione che hanno nell'immagine finale. La stessa parola
 // può comparire in due scatti che si toccano o si sovrappongono: si tiene una volta sola.
-function arrangeWords(pieces) {
+// field: 'words', oppure 'links' per le aree dei link, che fanno la stessa strada (un link è lo stesso se ha lo
+// stesso indirizzo e lo stesso testo nello stesso punto)
+function arrangeWords(pieces, field = 'words') {
   const words = [];
   const placed = new Map(); // testo della parola -> posizioni in cui è già stata messa
   for (const { shot, x = 0, y, clip } of pieces) {
     const area = clip || { x: 0, y: 0, w: Infinity, h: Infinity };
-    for (const word of shot.words || []) {
+    for (const word of shot[field] || []) {
       // Vale ogni parola che tocca la parte di scatto usata
       if (word.x + word.w <= area.x || word.x >= area.x + area.w) continue;
       if (word.y + word.h <= area.y || word.y >= area.y + area.h) continue;
       const moved = { ...word, x: word.x - area.x + x, y: word.y - area.y + y };
-      const twins = placed.get(word.t) || [];
+      const key = word.href ? `${word.href}\n${word.t}` : word.t;
+      const twins = placed.get(key) || [];
       if (twins.some((twin) => Math.abs(twin.x - moved.x) < 2 && Math.abs(twin.y - moved.y) < 2)) continue;
-      placed.set(word.t, [...twins, moved]);
+      placed.set(key, [...twins, moved]);
       words.push(moved);
     }
   }
@@ -1153,8 +1270,23 @@ chrome.commands.onCommand.addListener((command, tab) => {
   if (command === 'add-side-note' && tab) addSideNote(tab);
   // Alt+P (Ctrl+Maiusc+P su Mac): la pagina intera della scheda davanti, come dal menu dell'icona (1.12, deciso il 28/11;
   // Alt+Maiusc+P Chrome non lo accetta come tasto proposto). Vale come un clic sull'icona: accesso solo a questa scheda
-  if (command === 'capture-full' && tab) capture('full', tab);
+  if (command === 'capture-full' && tab) splitTarget(tab).then((target) => capture('full', target), () => capture('full', tab));
 });
+
+// Vista divisa di Chrome (l'articolo aperto «Accanto» a Jumpy): se la metà attiva non si lascia catturare e l'altra sì,
+// si cattura l'altra, portandola davanti (Radu, 15/12/2026; come il menu dell'icona, vedi captureTarget in popup.js).
+// Chrome dà l'accesso all'altra metà solo con il permesso facoltativo delle più schede; senza, resta la metà attiva.
+async function splitTarget(tab) {
+  const none = chrome.tabs.SPLIT_VIEW_ID_NONE ?? -1;
+  if (tab.splitViewId === undefined || tab.splitViewId === none) return tab;
+  const canScript = (id) => chrome.scripting.executeScript({ target: { tabId: id }, func: () => true }).then(() => true, () => false);
+  if (await canScript(tab.id)) return tab;
+  const other = (await chrome.tabs.query({ windowId: tab.windowId })).find((half) => half.splitViewId === tab.splitViewId && half.id !== tab.id);
+  if (!other || !(await canScript(other.id))) return tab;
+  await chrome.tabs.update(other.id, { active: true });
+  await sleep(300);
+  return chrome.tabs.get(other.id);
+}
 
 // </notes>
 
@@ -1610,9 +1742,12 @@ async function pageScrollTo(y, index, count, resumed = false) {
       }
     }
   };
+  // «Senza pubblicità»: quelle comparse scorrendo, da ciò che si vede in giù (più su sono già nelle foto)
+  const hideNewAds = () => window.__picantexAds?.again(Math.max(port.top, 0));
+  hideNewAds();
   hideFloating();
   hideOverSides();
-  window.__picantexCapture.rehide = () => { hideFloating(); hideOverSides(); };
+  window.__picantexCapture.rehide = () => { hideNewAds(); hideFloating(); hideOverSides(); };
 
   // Lascia alla pagina il tempo di ridisegnarsi (ciò che compare dopo lo prende il secondo controllo, subito
   // prima della foto: vedi pageRehide)
@@ -1836,7 +1971,35 @@ function pageText() {
   };
 
   if (document.body) visit(document.body, document.body);
-  return { scale: window.devicePixelRatio, vw: window.innerWidth, words };
+
+  // I link che si vedono nella finestra (Radu, 20/12/2026): pagine web e indirizzi email, con le aree che occupano (un
+  // link che va a capo ne ha più d'una) e il testo che mostrano. Nel PDF tornano cliccabili e, se si vuole, elencati
+  // per intero in fondo (vedi linkPages in editor.js). Un link coperto da altro (una barra fissa) non si prende.
+  const links = [];
+  const MAX_LINKS = 5000;
+  const readLinks = (scope) => {
+    for (const a of scope.querySelectorAll('a[href]')) {
+      if (links.length >= MAX_LINKS) return;
+      let url;
+      try {
+        url = new URL(a.href, location.href);
+      } catch {
+        continue;
+      }
+      if (!/^(https?|mailto):$/.test(url.protocol)) continue;
+      if (!a.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+      const text = (a.innerText || a.getAttribute('aria-label') || a.title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+      for (const r of a.getClientRects()) {
+        if (!inWindow(r)) continue;
+        const front = document.elementFromPoint(Math.min(Math.max(r.left + r.width / 2, 0), vw - 1), Math.min(Math.max(r.top + r.height / 2, 0), vh - 1));
+        if (front && !a.contains(front) && !front.contains(a)) continue;
+        links.push({ href: url.href, t: text, x: round(r.left), y: round(r.top), w: round(r.width), h: round(r.height) });
+      }
+    }
+  };
+  readLinks(document);
+  for (const el of document.querySelectorAll('*')) if (el.shadowRoot) readLinks(el.shadowRoot);
+  return { scale: window.devicePixelRatio, vw: window.innerWidth, words, links };
 }
 
 // Contatore in un angolo della pagina: non intercetta il mouse e sparisce prima della cattura
@@ -1964,4 +2127,174 @@ function pageRestore() {
   }
   delete window.__picantexCapture;
   delete window.__picantexElement;
+  window.__picantexAds?.restore(); // «Senza pubblicità»: tornano al loro posto, e la pagina dov'era (vedi pageHideAds)
+}
+
+// «Senza pubblicità» (Radu, 13/12/2026): per il tempo della cattura le pubblicità spariscono (display:none, così il
+// testo dell'articolo si richiude) e alla fine tornano. Non è un blocco: la pagina le ha caricate come sempre, e il
+// sito non se ne accorge. Restituisce quante pubblicità ha nascosto.
+// rules: AD_RULES. area: l'utente ha disegnato un'area sulla pagina, che non deve spostarsi: le pubblicità diventano
+// uno spazio vuoto (visibility:hidden) invece di sparire. inView: solo quelle che si vedono nella finestra.
+// Conta, e nasconde, solo ciò che si vedrebbe: uno spazio pubblicitario rimasto vuoto o un pixel di tracciamento no.
+// Non tocca mai: un blocco con del testo vero (più di qualche riga), un blocco alto più di metà pagina, la pagina, il
+// corpo dell'articolo e ciò che lo contiene, l'elemento scelto con «Elemento» (anche se è una pubblicità). Con un
+// elemento scelto guarda solo dentro di lui: il resto non finisce nella foto, e il timbro direbbe il falso.
+// Dopo, window.__picantexAds.again(top) cerca quelle comparse scorrendo, solo da top in giù (ciò che sta più su è già
+// nelle foto: nasconderlo sposterebbe la pagina sotto i piedi della cattura); restore() rimette tutto com'era.
+async function pageHideAds(rules, area, inView = false) {
+  // Lascia alla pagina il tempo di ridisegnarsi senza: la foto segue subito
+  const painted = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  if (window.__picantexAds) {
+    window.__picantexAds.again();
+    await painted();
+    return window.__picantexAds.count;
+  }
+  let picked = window.__picantexElement?.isConnected ? window.__picantexElement : null;
+  // La parte di pagina che finisce nella foto, in pixel della finestra (null: tutta la pagina)
+  let region = inView ? () => ({ top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth }) : null;
+  // Un'area più grande della finestra passa da «Elemento» con un'àncora invisibile (vedi selectArea): è un'area
+  if (picked?.id === 'picantex-area') {
+    const anchor = picked;
+    region = () => anchor.getBoundingClientRect();
+    picked = null;
+    area = true;
+  }
+  const MIN_SIDE = 10; // pixel: sotto questa misura non è una pubblicità che si vede (un pixel di tracciamento)
+  const property = area ? 'visibility' : 'display';
+  const value = area ? 'hidden' : 'none';
+  const hidden = []; // [elemento, valore di prima, priorità di prima]
+  const marked = new Set();
+  const labels = new Set(rules.labels);
+  const hosts = new RegExp(`(^|\\.)(${rules.hosts.map((host) => host.replace(/\./g, '\\.')).join('|')})$`, 'i');
+  const names = new Set(rules.names);
+  const exact = new Set(rules.exact);
+  const SILENT = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'LINK', 'META']);
+
+  // Il testo che si legge in un elemento, senza quello degli script (gli spazi pubblicitari ne sono pieni)
+  const textOf = (el) => {
+    let text = '';
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => (SILENT.has(node.parentElement?.tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    while (walker.nextNode() && text.length < 400) text += ` ${walker.currentNode.nodeValue}`;
+    return text.replace(/\s+/g, ' ').trim();
+  };
+  const isLabel = (el) => labels.has(textOf(el).toLowerCase().replace(/[\s:.·•|-]+$/, ''));
+  const hasText = (el) => textOf(el).length > 200;
+  const pageHeight = () => Math.max(document.documentElement.scrollHeight, window.innerHeight);
+  // Ciò che non si nasconde mai, qualunque regola lo indichi
+  const untouchable = (el) => el === document.body || el === document.documentElement
+    || /^(MAIN|ARTICLE|HEADER|FOOTER|NAV)$/.test(el.tagName) || el.querySelector('main, article, h1')
+    || (picked && el.contains(picked)) || /^picantex/.test(el.id)
+    || el.getBoundingClientRect().height > pageHeight() / 2;
+  const within = (el) => {
+    for (let node = el.parentElement; node; node = node.parentElement) if (marked.has(node)) return true;
+    return false;
+  };
+  // Un nome di classe o un id da spazio pubblicitario (vedi AD_RULES)
+  const namedAd = (el) => [el.id, ...el.classList].some((name) => {
+    const word = name.toLowerCase();
+    if (exact.has(word) || names.has(word)) return true;
+    const cut = word.search(/[-_]/);
+    for (let at = cut; at > 0; at = word.indexOf('-', at + 1)) if (names.has(word.slice(0, at))) return true;
+    return false;
+  });
+  // Un contenitore che, tolto lo spazio pubblicitario, resta vuoto (lo spazio riservato, l'etichetta): sparisce anche lui
+  const emptyWithout = (parent, child) => {
+    for (const node of parent.childNodes) {
+      if (node === child) continue;
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (node.nodeValue.trim() && !labels.has(node.nodeValue.trim().toLowerCase())) return false;
+      } else if (node.nodeType === Node.ELEMENT_NODE && !SILENT.has(node.tagName) && !marked.has(node)) {
+        const box = node.getBoundingClientRect();
+        if ((box.width && box.height) || textOf(node)) {
+          if (!isLabel(node)) return false;
+        }
+      }
+    }
+    return true;
+  };
+  const hide = (el) => {
+    if (marked.has(el)) return;
+    marked.add(el);
+    hidden.push([el, el.style.getPropertyValue(property), el.style.getPropertyPriority(property)]);
+    el.style.setProperty(property, value, 'important');
+  };
+
+  let count = 0;
+  // top: solo ciò che comincia da lì in giù, in pixel della finestra (null: tutta la pagina)
+  const scan = (top = null) => {
+    const found = []; // [elemento, riquadro di contenuti sponsorizzati, trovato dal nome]
+    for (const el of document.querySelectorAll(rules.selectors.join(','))) found.push([el, false]);
+    for (const el of document.querySelectorAll(rules.feeds.join(','))) found.push([el, true]);
+    for (const el of document.querySelectorAll('iframe[src]')) {
+      try {
+        if (hosts.test(new URL(el.src, location.href).hostname)) found.push([el, false]);
+      } catch { /* indirizzo non valido: non è una pubblicità riconoscibile */ }
+    }
+    for (const el of document.querySelectorAll('[id], [class]')) if (namedAd(el)) found.push([el, false, true]);
+    for (const [el, feed, named] of found) {
+      if (SILENT.has(el.tagName) || (picked && !picked.contains(el))) continue;
+      if (marked.has(el) || within(el) || untouchable(el)) continue;
+      // Vuoto o minuscolo: niente da togliere (e lo spazio riservato attorno resta, come lo mostrerebbe la pagina)
+      const size = el.getBoundingClientRect();
+      if (size.width < MIN_SIDE || size.height < MIN_SIDE) continue;
+      // Un riquadro di Taboola o Outbrain è fatto di titoli; per gli altri, del testo vero vuol dire che non è pubblicità
+      if (!feed && hasText(el)) continue;
+      // Un nome da pubblicità da solo non basta se dentro c'è un titolo o un paragrafo lungo
+      if (named && el.querySelector('h2, h3, p') && textOf(el).length > 80) continue;
+      // Già nascosta dalla pagina: non c'è niente da togliere
+      if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+      let unit = el;
+      for (let up = 0; up < 4; up++) {
+        const parent = unit.parentElement;
+        if (!parent || untouchable(parent) || hasText(parent) || !emptyWithout(parent, unit)) break;
+        unit = parent;
+      }
+      const box = unit.getBoundingClientRect();
+      if (top !== null && box.top < top - 1) continue;
+      const seen = region?.();
+      if (seen && !(box.bottom > seen.top && box.top < seen.bottom && box.right > seen.left && box.left < seen.right)) continue;
+      // L'etichetta «Pubblicità» subito sopra o sotto se ne va con lei (non conta come una pubblicità in più)
+      for (const near of [unit.previousElementSibling, unit.nextElementSibling]) {
+        if (near && !marked.has(near) && !untouchable(near) && isLabel(near)) hide(near);
+      }
+      hide(unit);
+      count += 1;
+    }
+  };
+
+  // Nascondere ciò che sta sopra la finestra sposterebbe la pagina: si tiene fermo ciò che l'utente stava guardando
+  const start = { x: window.scrollX, y: window.scrollY };
+  let anchor = null;
+  if (!area) {
+    for (const fy of [0.15, 0.35, 0.6]) {
+      const el = document.elementFromPoint(window.innerWidth / 2, window.innerHeight * fy);
+      if (el && el !== document.body && el !== document.documentElement && !/fixed|sticky/.test(getComputedStyle(el).position)) {
+        anchor = { el, top: el.getBoundingClientRect().top };
+        break;
+      }
+    }
+  }
+  scan();
+  if (anchor?.el.isConnected && !within(anchor.el) && !marked.has(anchor.el)) {
+    const moved = anchor.el.getBoundingClientRect().top - anchor.top;
+    if (Math.abs(moved) >= 1) window.scrollBy({ top: moved, behavior: 'instant' });
+  }
+
+  window.__picantexAds = {
+    get count() { return count; },
+    again: (top = null) => scan(top),
+    restore() {
+      for (const [el, before, priority] of hidden.reverse()) {
+        if (before) el.style.setProperty(property, before, priority);
+        else el.style.removeProperty(property);
+        if (el.getAttribute('style') === '') el.removeAttribute('style'); // l'attributo vuoto lo aveva lasciato Picantex
+      }
+      if (!area) window.scrollTo({ left: start.x, top: start.y, behavior: 'instant' });
+      delete window.__picantexAds;
+    },
+  };
+  await painted();
+  return count;
 }

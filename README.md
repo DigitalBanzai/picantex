@@ -8,7 +8,7 @@ on your computer. No account, no ads, no statistics.
 - **Languages:** English, Italiano, Español, Deutsch, Français
 
 This repository contains the source code of the version published on the Chrome Web Store. Each release is tagged
-with its version number (for example `v1.12`).
+with its version number (for example `v1.13`).
 
 ## What it does
 
@@ -16,10 +16,13 @@ with its version number (for example `v1.12`).
   stages, with the option to continue where you stopped), web apps that scroll inside inner panels and side menus
   that stay put while the page scrolls. Also after a few seconds, to catch menus that close when you click, or
   **several tabs at once** while you keep working. **Alt+P** (Ctrl+Shift+P on a Mac) captures the full page of the
-  tab in front without opening the menu.
+  tab in front without opening the menu. With **No ads** switched on (off by default), ads are hidden just for the
+  moment of the capture, so the article closes up where they were; with the verification tools on, the stamp says so.
 - **Open** a PDF (also password-protected) or an image, from your computer or from a tab. The real text of the PDF
   comes along.
-- **Annotate:** shapes, arrows, speech bubbles, freehand pen, text, numbered steps, highlighter, eraser, crop.
+- **Annotate:** shapes, arrows, speech bubbles, freehand pen, text, numbered steps, highlighter, eraser, crop. Select
+  several marks with a rectangle or Shift+click and move, copy, recolour or delete them together; on the selected mark,
+  **«⋯»** opens its options right beside it.
 - **Hide data:** blur, pixelate or cover. Text that you hide is also removed from the text layer of the PDF.
 - **Copy the real text** of a captured area, not a guess from the image: tables keep their columns, code keeps its
   indentation.
@@ -29,6 +32,11 @@ with its version number (for example `v1.12`).
   (very large images are reduced so that other programs accept them) or print. Before
   saving you choose what comes out: this image, the whole capture, the whole collection or only the images you tick.
   On a long capture, **Only what you see** saves straight away just the part in view, marks included.
+- **Links in PDFs:** the page's links stay clickable in the PDF, email addresses too, and on request a list at the end
+  gives every link's text and full address, to read and print. Links under blurs and covers are left out.
+- **Save editable** (off by default): the PNG or PDF also carries the original image and the marks, so you can reopen
+  it in Picantex and change them. Picantex warns first that under blurs and covers the original stays in the file, and
+  offers a password that encrypts it on your computer.
 - **Side notes:** a notebook in Chrome's side panel. Select some text and press Alt+M: the note quotes it and
   remembers its page. Export the notes as a PDF or as Markdown.
 - **Help** in five languages, with a search box at the top.
