@@ -1611,8 +1611,35 @@ function pagePrepare(maxHeight, maxTotal, usePicked, panels, resumeFrom = null) 
     const step = Math.max(1, Math.floor(sideClip.h) - 1);
     return { clip: sideClip, max: Math.max(0, el.scrollHeight - el.clientHeight), under, step };
   });
+  // La pagina è cambiata dall'ultima volta? Il numero cresce a ogni modifica: finché resta uguale, fra uno scatto e
+  // l'altro si riusa ciò che si è già trovato (le barre fisse, vedi pageScrollTo; i separatori del testo, vedi pageText)
+  // invece di ripassare tutti gli elementi: su una pagina enorme erano quasi due secondi a foto (Radu, 27/12/2026).
+  let version = 0;
+  let sheets = '';
+  // Non contano i segni di Picantex: ciò che nasconde nella foto e l'avanzamento nel titolo della scheda
+  const note = (records) => {
+    if (records.some((record) => record.attributeName !== 'data-picantex-hidden'
+      && !(record.target.parentElement?.closest('title') || record.target.localName === 'title'))) version += 1;
+  };
+  const watcher = new MutationObserver(note);
+  watcher.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  const pageVersion = () => {
+    note(watcher.takeRecords());
+    // Un foglio di stile arrivato, o una regola aggiunta da uno script, non passa dall'osservatore
+    const now = [...document.styleSheets, ...document.adoptedStyleSheets].map((sheet) => {
+      try {
+        return `${sheet.disabled}${sheet.cssRules.length}`;
+      } catch {
+        return 'x'; // di un altro sito: le sue regole non si possono leggere
+      }
+    }).join() + window.innerWidth + '×' + window.innerHeight;
+    if (now !== sheets) version += 1;
+    sheets = now;
+    return version;
+  };
+  window.__picantexCapture?.watcher?.disconnect();
   window.__picantexCapture = {
-    ...saved, scroller, clip, port, overrides, only: Boolean(picked) && !whole,
+    ...saved, watcher, pageVersion, floating: null, separators: null, scroller, clip, port, overrides, only: Boolean(picked) && !whole,
     // Per ogni colonna, gli elementi posizionati che stanno in cima (un pulsante «chiudi l'indice»): se negli scatti
     // successivi sono ancora lì invece di scorrere via, restano fermi in modo loro e vanno tenuti solo nel primo
     // (dentro la colonna o appoggiati sopra di lei, come su Stripe)
@@ -1651,6 +1678,35 @@ async function pageScrollTo(y, index, count, resumed = false) {
   // Il controllo si ripete subito prima della foto (vedi pageRehide): certe pagine fanno comparire una
   // barra fissa solo qualche istante dopo lo scorrimento (la barra compatta della pagina dei risultati di
   // Google), e senza un secondo controllo finirebbe nel fotogramma
+  // Gli elementi fissi o agganciati, anche quelli che ora non si vedono: si cercano in tutta la pagina solo se è
+  // cambiata; dove stanno e se vanno nascosti si guarda ogni volta (vedi pagePrepare)
+  const floating = () => {
+    const capture = window.__picantexCapture;
+    const version = capture.pageVersion();
+    const scope = scroller || document.body;
+    // Una barra può diventare fissa anche senza che la pagina cambi, solo con lo stile (una regola modificata sul posto,
+    // un'animazione legata allo scorrimento): si guarda chi c'è in cima, a metà e in fondo alla finestra, e se è una
+    // barra che l'elenco non conosce si cerca di nuovo (Pepe, 27/12/2026)
+    const unknown = () => {
+      const seen = new Set(capture.floating.list);
+      const { innerWidth: w, innerHeight: h } = window;
+      for (const y of [4, 24, 60, 110, h * 0.3, h * 0.5, h * 0.7, h - 110, h - 60, h - 24, h - 4]) {
+        for (const x of [0.04, 0.27, 0.5, 0.73, 0.96]) {
+          for (let el = document.elementFromPoint(w * x, y); el && !seen.has(el); el = el.parentElement) {
+            seen.add(el);
+            if (/^(fixed|sticky)$/.test(getComputedStyle(el).position) && el !== scope && scope.contains(el)) return true;
+          }
+        }
+      }
+      return false;
+    };
+    if (capture.floating?.version !== version || unknown()) {
+      const list = [...scope.querySelectorAll('*')]
+        .filter((el) => /^(fixed|sticky)$/.test(getComputedStyle(el).position));
+      capture.floating = { version, list };
+    }
+    return capture.floating.list;
+  };
   const hideFloating = () => {
     if (count > 1) {
       const middle = (Math.max(port.top, 0) + Math.min(port.bottom, window.innerHeight)) / 2;
@@ -1660,9 +1716,9 @@ async function pageScrollTo(y, index, count, resumed = false) {
       // Ciò che sta in alto resta solo nel primo scatto, ciò che sta in basso solo nell'ultimo
       const floats = (rect, first, last) => (rect.top < middle ? !first : !last);
 
-      for (const el of (scroller || document.body).querySelectorAll('*')) {
+      for (const el of floating()) {
         const style = getComputedStyle(el);
-        if (style.position !== 'fixed' && style.position !== 'sticky') continue;
+        if (style.position !== 'fixed' && style.position !== 'sticky') continue; // non lo è più
         const rect = el.getBoundingClientRect();
         if (!rect.width || !rect.height) continue;
         // L'elemento scelto resta visibile, insieme a ciò che lo contiene; quello che ha dentro
@@ -1829,12 +1885,17 @@ function pageText() {
   let local = '';
   let previous = null; // area dell'ultima parola presa
   const stronger = (sep, current) => (rank(sep) > rank(current) ? sep : current);
+  // Blocchi lontani dalla finestra, lasciati indietro senza leggerli (vedi farAway), e i separatori incontrati dopo:
+  // che cosa staccano si calcola solo se dopo c'è ancora una parola da prendere (vedi settle)
+  const waiting = [];
   const bump = (sep) => {
+    if (waiting.length) return waiting.push(['bump', sep]);
     pending = stronger(sep, pending);
     local = stronger(sep, local);
   };
   // Una o più parole lasciate indietro: da qui in poi ciò che segue è staccato almeno da uno spazio
   const skip = (sep = ' ') => {
+    if (waiting.length) return waiting.push(['skip', sep]);
     pending = stronger(sep, pending);
     local = '';
   };
@@ -1843,8 +1904,121 @@ function pageText() {
     : current + blank.slice(blank.lastIndexOf('\n') + 1)); // rientro dopo un a capo già annotato
   const space = (blank, context) => {
     if (!context.keeps) return bump(' ');
+    if (waiting.length) return waiting.push(['keep', blank]);
     pending = kept(blank, pending);
     local = kept(blank, local);
+  };
+
+  // Ciò che non si può saltare: i campi dei moduli e i componenti con shadow DOM, il cui testo non è fra i nodi del
+  // blocco, con tutto ciò che li contiene
+  const shadows = [...document.querySelectorAll('*')].filter((el) => el.shadowRoot);
+  const unskippable = new Set();
+  const protect = (scope) => {
+    const inner = scope === document ? shadows : [...scope.querySelectorAll('*')].filter((el) => el.shadowRoot);
+    for (const el of [...inner, ...scope.querySelectorAll('input, textarea, select, slot')]) {
+      for (let node = el; node && !unskippable.has(node); node = node.parentElement || node.getRootNode().host) unskippable.add(node);
+    }
+    for (const el of inner) protect(el.shadowRoot);
+  };
+  protect(document);
+  // Vero se nella finestra non c'è niente del testo del blocco. Il suo riquadro non basta, perché il testo può uscirne
+  // (posizionato, trasformato, più grande del blocco): si chiede l'area occupata da tutto il testo che contiene
+  const reaches = (r) => r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
+  const farAway = (el) => {
+    if (unskippable.has(el) || inWindow(el.getBoundingClientRect())) return false;
+    range.selectNodeContents(el);
+    const r = range.getBoundingClientRect();
+    return !(r.width || r.height) || !reaches(r);
+  };
+
+  // I separatori di un blocco lontano, gli stessi che si annoterebbero visitandolo: ops, quelli che possono contare;
+  // word, se contiene del testo; after, quelli dopo l'ultima parola. Durante una cattura della pagina intera valgono
+  // anche per gli scatti dopo, finché la pagina non cambia (vedi pagePrepare).
+  const capture = window.__picantexCapture;
+  const version = capture?.pageVersion?.();
+  if (version !== undefined && capture.separators?.version !== version) capture.separators = { version, known: new WeakMap() };
+  const once = new WeakMap();
+  // Dentro uno shadow DOM le modifiche non si osservano: lì il conto vale solo per questa lettura
+  const memory = (el) => (version !== undefined && el.getRootNode() === document ? capture.separators.known : once);
+  const digest = (el) => {
+    const known = memory(el);
+    const done = known.get(el);
+    if (done) return done;
+    const result = { ops: [], word: false, after: [] };
+    known.set(el, result);
+    let most = 0; // il più forte già in ops: uno uguale o più debole, dopo, non cambia niente
+    let mostAfter = 0;
+    const add = (op) => {
+      const [kind, sep] = op;
+      const strength = rank(sep);
+      if (kind === 'keep' || strength > most) result.ops.push(op);
+      most = Math.max(most, strength);
+      if (kind === 'skip') {
+        result.word = true;
+        result.after = [];
+        mostAfter = 0;
+      } else {
+        if (kind === 'keep' || strength > mostAfter) result.after.push(op);
+        mostAfter = Math.max(mostAfter, strength);
+      }
+    };
+    const tag = el.localName;
+    if (SKIPPED.has(tag)) return result;
+    const style = getComputedStyle(el);
+    const { display } = style;
+    if (display === 'none') return result;
+    if (tag === 'br') {
+      add(['bump', '\n']);
+      return result;
+    }
+    const keeps = style.whiteSpaceCollapse !== 'collapse';
+    const blankOp = (blank) => (keeps ? ['keep', blank] : ['bump', ' ']);
+    const edge = edgeOf(tag, display);
+    add(['bump', edge]);
+    for (const child of el.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        const text = child.nodeValue;
+        if (!/\S/.test(text)) {
+          add(blankOp(text));
+          continue;
+        }
+        add(['skip', keeps && text.includes('\n') ? '\n' : ' ']);
+        const tail = text.slice(text.search(/\s*$/));
+        if (tail) add(blankOp(tail));
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        const inner = digest(child);
+        if (!inner.word) {
+          inner.ops.forEach(add);
+          continue;
+        }
+        // Con del testo dentro: contano tutti i suoi separatori, ma dopo l'ultima parola solo i suoi ultimi
+        inner.ops.forEach(add);
+        result.word = true;
+        result.after = [...inner.after];
+        mostAfter = Math.max(0, ...inner.after.map(([, sep]) => rank(sep)));
+      }
+    }
+    add(['bump', edge]);
+    return result;
+  };
+  // Mette in conto ciò che era rimasto in attesa, come se lo si fosse visitato subito
+  const settle = () => {
+    if (!waiting.length) return;
+    const list = waiting.splice(0);
+    let from = 0;
+    // Prima della prima parola presa conta solo ciò che viene dopo l'ultima parola lasciata indietro
+    if (!words.length) {
+      for (from = list.length - 1; from > 0; from--) {
+        if (Array.isArray(list[from]) ? list[from][0] === 'skip' : digest(list[from]).word) break;
+      }
+    }
+    const apply = (current, [kind, sep]) => (kind === 'keep' ? kept(sep, current) : stronger(sep, current));
+    for (const item of list.slice(from)) {
+      const { ops, word, after } = Array.isArray(item)
+        ? { ops: [item], word: item[0] === 'skip', after: item[0] === 'skip' ? [] : [item] } : digest(item);
+      pending = ops.reduce(apply, pending);
+      local = after.reduce(apply, word ? '' : local);
+    }
   };
 
   // Vero se un elemento copre ciò che gli sta dietro: un'immagine, uno sfondo, un colore non trasparente
@@ -1875,6 +2049,7 @@ function pageText() {
   };
 
   const take = (text, r, context) => {
+    settle();
     let sep = words.length ? pending : local;
     if (previous) {
       const overlap = Math.min(r.bottom, previous.bottom) - Math.max(r.top, previous.top);
@@ -1937,11 +2112,19 @@ function pageText() {
     bump(' ');
   };
 
+  // Che cosa stacca il contenuto di un elemento da ciò che lo circonda
+  const edgeOf = (tag, display) => {
+    const flowing = display === 'inline' || display === 'contents';
+    return SPACED.has(tag) ? '\n\n' : display === 'table-cell' ? '\t'
+      : flowing ? '' : display.startsWith('inline') ? ' ' : '\n';
+  };
+
   // box: l'elemento che fa da contenitore visibile al testo. Chi non ha un'area propria
   // (display: contents, gli <slot>) passa ai figli quello del proprio contenitore.
   const visit = (el, box) => {
     const tag = el.localName;
     if (SKIPPED.has(tag)) return;
+    if (farAway(el)) return waiting.push(el);
     const style = getComputedStyle(el);
     const { display } = style;
     if (display === 'none') return;
@@ -1956,10 +2139,7 @@ function pageText() {
     };
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return readControl(el, context);
 
-    // Che cosa stacca il contenuto dell'elemento da ciò che lo circonda
-    const flowing = display === 'inline' || display === 'contents';
-    const edge = SPACED.has(tag) ? '\n\n' : display === 'table-cell' ? '\t'
-      : flowing ? '' : display.startsWith('inline') ? ' ' : '\n';
+    const edge = edgeOf(tag, display);
     bump(edge);
     // Dentro un componente con shadow DOM si vede il suo contenuto interno; nei suoi <slot>, ciò che la pagina vi ha messo
     const assigned = tag === 'slot' ? el.assignedNodes({ flatten: true }) : [];
@@ -1980,6 +2160,10 @@ function pageText() {
   const readLinks = (scope) => {
     for (const a of scope.querySelectorAll('a[href]')) {
       if (links.length >= MAX_LINKS) return;
+      // Prima di tutto se si vede: leggere il testo di migliaia di link lontani costa molto
+      if (!inWindow(a.getBoundingClientRect())) continue;
+      const areas = [...a.getClientRects()].filter(inWindow);
+      if (!areas.length) continue;
       let url;
       try {
         url = new URL(a.href, location.href);
@@ -1989,8 +2173,7 @@ function pageText() {
       if (!/^(https?|mailto):$/.test(url.protocol)) continue;
       if (!a.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
       const text = (a.innerText || a.getAttribute('aria-label') || a.title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-      for (const r of a.getClientRects()) {
-        if (!inWindow(r)) continue;
+      for (const r of areas) {
         const front = document.elementFromPoint(Math.min(Math.max(r.left + r.width / 2, 0), vw - 1), Math.min(Math.max(r.top + r.height / 2, 0), vh - 1));
         if (front && !a.contains(front) && !front.contains(a)) continue;
         links.push({ href: url.href, t: text, x: round(r.left), y: round(r.top), w: round(r.width), h: round(r.height) });
@@ -1998,7 +2181,7 @@ function pageText() {
     }
   };
   readLinks(document);
-  for (const el of document.querySelectorAll('*')) if (el.shadowRoot) readLinks(el.shadowRoot);
+  for (const el of shadows) readLinks(el.shadowRoot);
   return { scale: window.devicePixelRatio, vw: window.innerWidth, words, links };
 }
 
@@ -2114,6 +2297,7 @@ function pageRestore() {
   for (const el of document.querySelectorAll('[data-picantex-hidden]')) el.removeAttribute('data-picantex-hidden');
   const saved = window.__picantexCapture;
   if (saved) {
+    saved.watcher?.disconnect();
     // Dall'ultima alla prima: una proprietà cambiata due volte (la colonna fissa srotolata, vedi pagePrepare) torna
     // al valore che aveva prima della cattura, non a quello intermedio
     for (const [name, value, priority, el = saved.scroller] of [...(saved.overrides || [])].reverse()) {

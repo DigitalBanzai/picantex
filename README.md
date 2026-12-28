@@ -8,7 +8,7 @@ on your computer. No account, no ads, no statistics.
 - **Languages:** English, Italiano, Español, Deutsch, Français
 
 This repository contains the source code of the version published on the Chrome Web Store. Each release is tagged
-with its version number (for example `v1.13`).
+with its version number (for example `v1.13.1`).
 
 ## What it does
 

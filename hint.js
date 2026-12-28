@@ -5,12 +5,13 @@ import { t } from './i18n.js';
 
 let bubble = null;
 
-// Apre l'Aiuto alla sezione indicata, accanto alla scheda da cui si parte
+// Apre l'Aiuto alla sezione indicata, accanto alla scheda da cui si parte. Finisce quando la scheda c'è: il menu
+// dell'icona si chiude solo allora, se no a volte si chiudeva prima e l'Aiuto non si apriva (27/12/2026)
 export async function openHelp(section = '') {
   const url = `help.html${section ? `#${section}` : ''}`;
   const tab = await chrome.tabs.getCurrent().catch(() => null);
-  if (tab) chrome.tabs.create({ url, index: tab.index + 1, openerTabId: tab.id });
-  else chrome.tabs.create({ url }); // dal menu dell'icona, che non è una scheda
+  if (tab) await chrome.tabs.create({ url, index: tab.index + 1, openerTabId: tab.id });
+  else await chrome.tabs.create({ url }); // dal menu dell'icona, che non è una scheda
 }
 
 function close() {
@@ -27,10 +28,10 @@ function show(button) {
   const more = document.createElement('a');
   more.href = '#';
   more.textContent = t('helpMore');
-  more.addEventListener('click', (e) => {
+  more.addEventListener('click', async (e) => {
     e.preventDefault();
-    openHelp(button.dataset.section);
     close();
+    await openHelp(button.dataset.section);
     if (document.body.dataset.page === 'popup') window.close();
   });
   bubble.append(text, more);
