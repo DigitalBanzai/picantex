@@ -635,7 +635,7 @@ function askClear(asking) {
   if (asking) $('#doc-confirm-text').textContent = `${t('docClearAsk')} ${clearDetail()}`;
 }
 
-const openInCollection = () => pages.some((page) => page.id === editor.docPage());
+export const openInCollection = () => pages.some((page) => page.id === editor.docPage());
 
 function clearDetail() {
   const count = pages.length;
@@ -698,6 +698,32 @@ async function emptyDocument() {
   timer = setInterval(tick, 1000);
 }
 
+// Ciò che esce dalla raccolta è ciò che si vede (Radu, 29/12/2026: una copertura messa e non ancora salvata con «Salva le
+// modifiche» mancava nel PDF, e il nome sotto si leggeva). L'immagine aperta esce con le sue modifiche, senza salvarle nella
+// raccolta: la matita arancione resta. Le pagine si riprendono sempre dall'elenco di adesso: l'avviso «Salva più leggero» può
+// arrivare dopo altre modifiche.
+function asSeen(selection) {
+  return selection.map((one) => pages.find((page) => page.id === one.id)).filter(Boolean).map((page) => {
+    if (page.id !== editor.docPage() || !editor.edited()) return page;
+    const seen = editor.image();
+    return { ...page, source: undefined, seen, width: seen.width, height: seen.height, unit: editor.unit(), words: editor.words(), links: editor.links() };
+  });
+}
+
+// Le modifiche in sospeso in un'altra scheda qui non ci sono: lo si dice prima, e non esce niente finché non si sceglie
+function letOut(selection, go) {
+  const missing = pages.flatMap((page, index) => (selection.some((one) => one.id === page.id)
+    && [...others.values()].some((other) => other.dirty && other.page === page.id) ? [index + 1] : []));
+  if (!missing.length) return go(asSeen(selection));
+  return editor.toast(t(missing.length === 1 ? 'docEditedElsewhereOne' : 'docEditedElsewhere', missing.join(', ')), 60000, {
+    label: t('docGoWithout'),
+    run: () => {
+      editor.hideToast();
+      go(asSeen(selection));
+    },
+  });
+}
+
 // Immagine di una pagina, pronta per il PDF o la stampa; viene preparata solo quando serve.
 // stamped: con il timbro della pagina sotto l'immagine (vedi verify.js), anche nel testo del PDF.
 function sourceOf(page, stamped = false) {
@@ -725,12 +751,12 @@ function sourceOf(page, stamped = false) {
     words: layout ? [...(page.words || []), ...stampWords(layout, page.height)] : page.words,
     links: linksOn() ? page.links || [] : [],
     canvas: async () => {
-      const bitmap = await createImageBitmap(page.blob);
+      const image = page.seen || await createImageBitmap(page.blob); // seen: com'è adesso nell'editor (vedi asSeen)
       const canvas = document.createElement('canvas');
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      canvas.getContext('2d', { willReadFrequently: true }).drawImage(bitmap, 0, 0);
-      bitmap.close();
+      canvas.width = image.width;
+      canvas.height = image.height;
+      canvas.getContext('2d', { willReadFrequently: true }).drawImage(image, 0, 0);
+      if (!page.seen) image.close();
       return layout ? drawStamp(canvas, layout, page.unit) : canvas;
     },
   };
@@ -756,6 +782,11 @@ export function saveDocumentImages(format) {
 }
 
 function saveImages(selection, format) {
+  if (!selection.length) return undefined;
+  return letOut(selection, (seen) => imagesOut(seen, format));
+}
+
+function imagesOut(selection, format) {
   const sources = ahead(selection.map((page) => sourceOf(page)));
   return saveImageItems(selection.map((page, index) => ({
     canvas: () => sources[index].canvas(),
@@ -865,6 +896,12 @@ function ahead(images, k = laneCount()) {
 // ('full', 'light', 'email', di serie quello della tendina di Salva; vedi weighedPdf e weightNotice in export.js)
 function savePdf(selection = pages, done = null, weight = pdfWeight()) {
   if (!selection.length) return undefined;
+  return letOut(selection, (seen) => pdfOut(seen, done, weight));
+}
+
+function pdfOut(selection, done, weight) {
+  if (!selection.length) return undefined;
+  const numberOf = (page) => pages.findIndex((one) => one.id === page.id) + 1;
   return work(t('preparing'), async () => {
     const verify = await verifyEnabled();
     const stamped = verify && editor.stamp();
@@ -886,14 +923,14 @@ function savePdf(selection = pages, done = null, weight = pdfWeight()) {
         started = Date.now();
         // In fondo, se si vuole, l'elenco dei link di tutte le immagini, divisi per immagine (vedi links.js)
         const list = linkListOn() ? linkListImages(selection.map((page) => ({
-          label: t('linkListImage', String(pages.indexOf(page) + 1)), links: page.links || [],
+          label: t('linkListImage', String(numberOf(page))), links: page.links || [],
         })), linksOn()) : [];
         return imagesToPdf([...ahead(selection.map((page) => sourceOf(page, stamped))), ...list], sheetLayout(),
           stamped ? documentPdfInfo() : null, { ...options, onImage });
       }, weight);
     } catch (error) {
       if (error.message === 'stopped') return editor.toast(t('docSaveStopped'), 5000);
-      if (error.message === 'stuck') return editor.toast(t('docPageStuck', pages.indexOf(selection[current]) + 1), 10000);
+      if (error.message === 'stuck') return editor.toast(t('docPageStuck', numberOf(selection[current])), 10000);
       throw error;
     }
     const pdf = made.blob;
@@ -923,7 +960,7 @@ function clearSheets() {
 // vuole come secondo valore il timbro, non la posizione che darebbe map)
 function printPages(selection) {
   if (!selection.length) return undefined;
-  return printImages(ahead(selection.map((page) => sourceOf(page))));
+  return letOut(selection, (seen) => printImages(ahead(seen.map((page) => sourceOf(page)))));
 }
 export const printDocument = () => printPages(pages);
 export const printCaptureParts = (id) => printPages(partsOf(id) || []);

@@ -827,6 +827,15 @@
   "docPageUpdated": {
     "message": "Imagen $1 actualizada"
   },
+  "docEditedElsewhereOne": {
+    "message": "La imagen $1 tiene cambios sin guardar en otra pestaña, y aquí faltarían. Guárdalos en esa pestaña y vuelve a intentarlo."
+  },
+  "docEditedElsewhere": {
+    "message": "Las imágenes $1 tienen cambios sin guardar en otras pestañas, y aquí faltarían. Guárdalos en esas pestañas y vuelve a intentarlo."
+  },
+  "docGoWithout": {
+    "message": "Continuar sin ellos"
+  },
   "docSaved": {
     "message": "PDF guardado. Las imágenes siguen en la colección hasta que la vacíes."
   },
@@ -1378,6 +1387,12 @@
   },
   "newsAll": {
     "message": "Todas las novedades"
+  },
+  "newsFixTitle": {
+    "message": "Corregido un defecto importante"
+  },
+  "newsFixText": {
+    "message": "Si tapabas o desenfocabas algo en una imagen de la colección, o en una página larga dividida en partes, y guardabas o imprimías todo junto sin pulsar antes «Guardar los cambios», en el archivo el contenido quedaba a la vista. Si tienes archivos guardados así, vuelve a revisarlos."
   },
   "newsClose": {
     "message": "Cerrar"

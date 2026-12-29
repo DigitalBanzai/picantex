@@ -827,6 +827,15 @@
   "docPageUpdated": {
     "message": "Bild $1 aktualisiert"
   },
+  "docEditedElsewhereOne": {
+    "message": "Bild $1 hat in einem anderen Tab nicht gespeicherte Änderungen, die hier fehlen würden. Speichere sie in jenem Tab und versuche es dann erneut."
+  },
+  "docEditedElsewhere": {
+    "message": "Die Bilder $1 haben in anderen Tabs nicht gespeicherte Änderungen, die hier fehlen würden. Speichere sie in jenen Tabs und versuche es dann erneut."
+  },
+  "docGoWithout": {
+    "message": "Ohne sie fortfahren"
+  },
   "docSaved": {
     "message": "PDF gespeichert. Die Bilder bleiben in der Sammlung, bis du die Sammlung leerst."
   },
@@ -1378,6 +1387,12 @@
   },
   "newsAll": {
     "message": "Alle Neuigkeiten"
+  },
+  "newsFixTitle": {
+    "message": "Ein wichtiger Fehler wurde behoben"
+  },
+  "newsFixText": {
+    "message": "Wenn du in einem Bild der Sammlung oder in einer langen, in Teile aufgeteilten Seite etwas abgedeckt oder weichgezeichnet und alles zusammen gespeichert oder gedruckt hast, ohne vorher „Änderungen in Bild … speichern“ zu drücken, fehlte die Abdeckung in der Datei. Wenn du so gespeicherte Dateien hast, prüfe sie noch einmal."
   },
   "newsClose": {
     "message": "Schließen"

@@ -435,12 +435,22 @@ function drawStroke(ctx, o) {
 // Sfocatura e pixel rielaborano la schermata, quindi stanno sotto a tutte le altre annotazioni
 export const reworksBase = (o) => o.type === 'blur' || o.type === 'pixel';
 
-// Schermata più annotazioni.
-export function drawScene(ctx, base, objects, editing = null) {
+// Vero se il segno può toccare la fascia dell'immagine, con largo margine per bordi, punte e lettere sporgenti
+function touches(o, part) {
+  const b = boundsOf(o);
+  const margin = (o.width || 0) * 10 + (o.size || 0) * 2 + 40;
+  const top = o.type === 'bubble' ? Math.min(b.y, o.ty) : b.y;
+  const bottom = o.type === 'bubble' ? Math.max(b.y + b.h, o.ty) : b.y + b.h;
+  return top - margin < part.y + part.h && bottom + margin > part.y;
+}
+
+// Schermata più annotazioni. part: solo una fascia { y, h } dell'immagine, gli altri segni si saltano
+export function drawScene(ctx, base, all, editing = null, part = null) {
   ctx.drawImage(base, 0, 0);
+  const objects = part ? all.filter((o) => touches(o, part)) : all;
   for (const o of objects) if (reworksBase(o)) drawObject(ctx, o, base);
   // I passi si numerano da soli, nell'ordine in cui sono stati messi
-  const labels = stepLabels(objects);
+  const labels = stepLabels(all);
   for (const o of objects) {
     if (o.type === 'step') drawStep(ctx, o, labels.get(o));
     else if (!reworksBase(o)) drawObject(ctx, o, base, o === editing);

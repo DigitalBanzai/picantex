@@ -827,6 +827,15 @@
   "docPageUpdated": {
     "message": "Image $1 updated"
   },
+  "docEditedElsewhereOne": {
+    "message": "Image $1 has unsaved changes in another tab, and they would be missing here. Save them in that tab, then try again."
+  },
+  "docEditedElsewhere": {
+    "message": "Images $1 have unsaved changes in other tabs, and they would be missing here. Save them in those tabs, then try again."
+  },
+  "docGoWithout": {
+    "message": "Continue without them"
+  },
   "docSaved": {
     "message": "PDF saved. The images stay in the collection until you empty it."
   },
@@ -1378,6 +1387,12 @@
   },
   "newsAll": {
     "message": "All the news"
+  },
+  "newsFixTitle": {
+    "message": "An important defect has been fixed"
+  },
+  "newsFixText": {
+    "message": "If you covered or blurred something in an image of the collection, or in a long page split into parts, and saved or printed everything together without first pressing “Save changes”, the cover was missing from the file. If you have files saved this way, check them again."
   },
   "newsClose": {
     "message": "Close"

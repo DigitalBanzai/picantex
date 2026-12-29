@@ -827,6 +827,15 @@
   "docPageUpdated": {
     "message": "Immagine $1 aggiornata"
   },
+  "docEditedElsewhereOne": {
+    "message": "L'immagine $1 ha modifiche non salvate in un'altra scheda, e qui mancherebbero. Salvale in quella scheda, poi riprova."
+  },
+  "docEditedElsewhere": {
+    "message": "Le immagini $1 hanno modifiche non salvate in altre schede, e qui mancherebbero. Salvale in quelle schede, poi riprova."
+  },
+  "docGoWithout": {
+    "message": "Continua senza"
+  },
   "docSaved": {
     "message": "PDF salvato. Le immagini restano nella raccolta finché non la svuoti."
   },
@@ -1378,6 +1387,12 @@
   },
   "newsAll": {
     "message": "Tutte le novità"
+  },
+  "newsFixTitle": {
+    "message": "Corretto un difetto importante"
+  },
+  "newsFixText": {
+    "message": "Se coprivi o sfocavi qualcosa in un'immagine della raccolta, o in una pagina lunga divisa in parti, e salvavi o stampavi tutto insieme senza premere prima «Salva le modifiche», nel file la copertura mancava. Se hai file salvati così, ricontrollali."
   },
   "newsClose": {
     "message": "Chiudi"

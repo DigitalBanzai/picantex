@@ -1,5 +1,5 @@
 // Editor: mostra la schermata catturata e gestisce strumenti, ritaglio e salvataggio.
-import { SHEET_NAMES, addToDocument, announceEditing, choosePages, drawDocument, keepOnlyNew, pageCount, pageLayout, partsOf, printCaptureParts, printDocument, printImages, removeOldPages, saveCaptureParts, saveDocumentImages, saveDocumentPdf, saveImageSheets, setPageLayout, setupDocument, sheetLayout, toggleDocument } from './document.js';
+import { SHEET_NAMES, addToDocument, announceEditing, choosePages, drawDocument, keepOnlyNew, openInCollection, pageCount, pageLayout, partsOf, printCaptureParts, printDocument, printImages, removeOldPages, saveCaptureParts, saveDocumentImages, saveDocumentPdf, saveImageSheets, setPageLayout, setupDocument, sheetLayout, toggleDocument } from './document.js';
 import { buildFileName, compose, download, encode, fileSize, pdfWeight, setPdfWeight, weighedPdf, weightNotice } from './export.js';
 import { embedInPng, findEditable, openEditable, packEditable } from './editable.js';
 import { linkListImages, linkListOn, linksOn } from './links.js';
@@ -17,7 +17,13 @@ import { openHelp, setupHints } from './hint.js';
 import { countSave, setupRating } from './rating.js';
 const $ = (selector) => document.querySelector(selector);
 const canvas = $('#canvas');
-const ctx = canvas.getContext('2d');
+const shown = canvas.getContext('2d');
+// Le immagini grandi si disegnano a fasce su questa tela, e ogni fascia si copia in quella che si vede (vedi render)
+const band = new OffscreenCanvas(1, 1);
+const banded = band.getContext('2d');
+const BAND = 1024;
+const LARGE = 8e6; // in pixel: 1920 × 4166
+let ctx = shown; // la tela su cui si sta disegnando
 const stage = $('#stage');
 const textEditor = $('#text-editor');
 const cropActions = $('#crop-actions');
@@ -91,12 +97,12 @@ async function init() {
     stamp: () => verify && stampOn,
     fingerprint: (details) => showSavedFingerprint(details),
     snapshot: () => history.stack[history.index],
-    markSaved: (snapshot) => markSaved(snapshot),
+    markSaved: (snapshot) => markInCollection(snapshot),
     toast,
     hideToast,
     // Un avviso diverso da quello con questa azione è sullo schermo (vedi «Annulla» dopo aver svuotato la raccolta)
     toastOther: (action) => !$('#toast').hidden && toastAction !== action,
-    edited: () => Boolean(state.base) && Boolean(state.editing || history.stack[history.index] !== savedSnapshot),
+    edited: () => Boolean(state.base) && Boolean(state.editing || history.stack[history.index] !== collectionSnapshot),
     setAside: () => setAside(),
     linkPage: (id) => linkPage(id),
     // Aprendo o chiudendo il pannello cambia lo spazio per l'immagine: va riadattata se è "a misura"
@@ -150,7 +156,7 @@ async function init() {
 
   resizeCanvas();
   commit();
-  markSaved(); // la cattura appena aperta non ha ancora nulla da perdere
+  markInCollection(); // la cattura appena aperta non ha ancora nulla da perdere
   setTool('select');
   drawDocument(); // ora c'è un'immagine da poter aggiungere
   // Cattura fermata a metà: si può continuare da dove si è fermata
@@ -205,7 +211,7 @@ function setAside() {
   commitText();
   const kept = {
     state: { ...state, selected: null, group: [], marquee: null, drag: null, picking: null, pendingCrop: null },
-    stack: history.stack, index: history.index, saved: savedSnapshot, somewhere: keptSomewhere,
+    stack: history.stack, index: history.index, saved: savedSnapshot, inCollection: collectionSnapshot, somewhere: keptSomewhere,
     address: location.href, title: document.title,
   };
   Object.assign(state, { base: null, objects: [], selected: null, group: [], text: [], links: [], meta: {}, crop: null });
@@ -223,6 +229,7 @@ function setAside() {
     history.stack = kept.stack;
     history.index = kept.index;
     savedSnapshot = kept.saved;
+    collectionSnapshot = kept.inCollection;
     keptSomewhere = kept.somewhere;
     window.history.replaceState(null, '', kept.address);
     document.title = kept.title;
@@ -306,7 +313,7 @@ async function openFromTab(src, name, tabId) {
 // Anche un'immagine appena catturata che non è né nella raccolta né salvata in un file: sostituirla senza chiedere
 // la farebbe sparire (chiudendo la scheda invece si sa che cosa si lascia)
 let keptSomewhere = false;
-const unsaved = () => Boolean(state.base) && (state.editing || history.stack[history.index] !== savedSnapshot
+const unsaved = () => Boolean(state.base) && (pendingEdits()
   || (!state.meta.docPage && !keptSomewhere));
 
 async function openDocumentPage(page) {
@@ -323,7 +330,7 @@ async function replaceWithPage(page) {
     id, created: Date.now(), captured: page.captured ?? page.created, ads: page.ads, mode: 'image', title: page.title || '', url: page.url || '', dpr: page.unit,
     frames: [{ blob: page.blob, y: 0 }], text: { scale: 1, words: page.words || [], links: page.links || [] }, docPage: page.id,
   });
-  markSaved(); // la scelta è già stata fatta: uscendo, Chrome non deve chiedere di nuovo
+  markInCollection(); // la scelta è già stata fatta: uscendo, Chrome non deve chiedere di nuovo
   location.replace(`editor.html?id=${id}#document`);
 }
 
@@ -332,14 +339,14 @@ function askBeforeOpening(page) {
   // Il pulsante del pannello dice già che cosa farebbe: «Aggiorna la pagina 1» oppure «Aggiungi questa immagine»
   const inCollection = Boolean(state.meta.docPage) && /\d/.test($('[data-doc="add"] span').textContent);
   const keep = inCollection ? t('docThenOpen', $('[data-doc="add"] span').textContent) : t('docAddAndOpen');
-  const edited = state.editing || history.stack[history.index] !== savedSnapshot;
+  const edited = pendingEdits();
   toast(t(edited ? 'docUnsavedBeforeOpen' : 'docNotKeptBeforeOpen'), 60000, [
     {
       label: keep,
       run: async () => {
         hideToast();
         await addToDocument();
-        if (history.stack[history.index] === savedSnapshot) replaceWithPage(page); // se non è andata, l'avviso dell'errore resta e la pagina pure
+        if (history.stack[history.index] === collectionSnapshot) replaceWithPage(page); // se non è andata, l'avviso dell'errore resta e la pagina pure
       },
     },
     { label: t('docOpenDiscard'), run: () => { hideToast(); replaceWithPage(page); } },
@@ -414,12 +421,17 @@ function commit() {
 // snapshot: lo stato preso quando si è composta l'immagine, perché durante il salvataggio si può
 // continuare a disegnare, e quei segni non sono al sicuro.
 let savedSnapshot = null;
+// Per un'immagine della raccolta conta ciò che c'è nella raccolta: salvarla da sola in un file («Solo questa immagine») non ce la
+// mette, e la matita, il pulsante e i file di tutta la raccolta devono saperlo (trovato da Pepe, 29/12/2026)
+let collectionSnapshot = null;
+const markInCollection = (snapshot = history.stack[history.index]) => { collectionSnapshot = snapshot; markSaved(snapshot); };
+const pendingEdits = () => state.editing || history.stack[history.index] !== (openInCollection() ? collectionSnapshot : savedSnapshot);
 const markSaved = (snapshot = history.stack[history.index]) => {
   savedSnapshot = snapshot;
   announceEditing();
 };
 window.addEventListener('beforeunload', (e) => {
-  if (state.base && (state.editing || history.stack[history.index] !== savedSnapshot)) e.preventDefault();
+  if (state.base && pendingEdits()) e.preventDefault();
 });
 
 function travel(step) {
@@ -449,25 +461,54 @@ function requestRender(whole = true) {
   });
 }
 
+// Una linea morbida (un cerchio, un bordo) chiede a Chrome memoria grafica per tutta la tela su cui si disegna, circa
+// cinque volte l'immagine: su una cattura larga 2560 e alta quasi 30.000 pixel non basta, e cade la parte di Chrome che
+// disegna lo schermo (Radu, 28/12/2026). Perciò
+// sulla tela di un'immagine grande non si traccia niente: vi si copiano le fasce.
 function render(whole) {
   if (!state.base) return;
-  ctx.save();
-  if (!whole) {
-    const view = visibleArea();
+  const view = whole ? { x: 0, y: 0, w: canvas.width, h: canvas.height } : visibleArea();
+  if (!view.w || !view.h) return;
+  if (canvas.width * canvas.height <= LARGE) {
+    // Un'immagine normale si disegna direttamente: senza una scheda grafica è più veloce
+    ctx = shown;
+    ctx.save();
     ctx.beginPath();
     ctx.rect(view.x, view.y, view.w, view.h);
     ctx.clip();
+    ctx.translate(-state.crop.x, -state.crop.y);
+    drawLayers({ y: state.crop.y + view.y, h: view.h });
+    ctx.restore();
+  } else drawBands(view);
+  placeMarkMore();
+}
+
+function drawBands(view) {
+  ctx = banded;
+  if (band.width !== canvas.width) {
+    band.width = canvas.width;
+    band.height = BAND;
   }
-  ctx.translate(-state.crop.x, -state.crop.y);
-  drawScene(ctx, state.base, state.objects, state.editing);
+  for (let y = view.y; y < view.y + view.h; y += BAND) {
+    const h = Math.min(BAND, view.y + view.h - y);
+    ctx.clearRect(0, 0, band.width, BAND);
+    ctx.save();
+    ctx.translate(-state.crop.x, -state.crop.y - y);
+    drawLayers({ y: state.crop.y + y, h });
+    ctx.restore();
+    shown.drawImage(band, view.x, 0, view.w, h, view.x, y, view.w, h);
+  }
+}
+
+// L'immagine con i segni, e ciò che si vede solo sullo schermo. part: la fascia dell'immagine che si sta disegnando
+function drawLayers(part) {
+  drawScene(ctx, state.base, state.objects, state.editing, part);
   if (state.pendingCrop) drawCropShade(state.pendingCrop);
   if (state.picking) drawPicking(state.picking);
   const framed = state.pendingCrop || (!state.editing && state.selected);
   if (framed) drawFrame(framed);
   if (!state.editing && state.group.length) drawGroupFrame(state.group);
   if (state.marquee) drawMarquee(state.marquee);
-  ctx.restore();
-  placeMarkMore();
 }
 
 // --- Memoria grafica ---

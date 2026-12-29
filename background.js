@@ -1133,6 +1133,11 @@ function carryNotes() {
     else await chrome.storage.local.remove(CARRIED);
   });
 }
+const isOlder = (version, than) => {
+  const [a, b] = [version, than].map((v) => v.split('.').map(Number));
+  const at = b.findIndex((n, i) => n !== (a[i] || 0));
+  return at >= 0 && (a[at] || 0) < b[at];
+};
 chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
   if (reason !== 'update' || INCOGNITO) return;
   // Le novità di questa versione: il menu dell'icona le mostra finché non le chiudi (vedi popup.js). Solo quando
@@ -1140,6 +1145,9 @@ chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
   const release = (version = '') => version.split('.').slice(0, 2).join('.');
   const current = release(chrome.runtime.getManifest().version);
   if (release(previousVersion) !== current) chrome.storage.local.set({ news: current }).catch(() => {});
+  // La 1.13.2 corregge un difetto che riguarda i file già salvati: lo si dice a chiunque arrivi da una versione prima,
+  // anche se salta alla 1.14 (Radu, 29/12/2026). Chi installa da zero non passa di qui
+  if (previousVersion && isOlder(previousVersion, '1.13.2')) chrome.storage.local.set({ newsFix: true }).catch(() => {});
   moveNotes(async () => {
     const { [CARRIED]: notes = [] } = await chrome.storage.local.get(CARRIED);
     if (notes.length) await chrome.storage.session.set(Object.fromEntries(notes.map((note) => [NOTE_PREFIX + note.id, note])));

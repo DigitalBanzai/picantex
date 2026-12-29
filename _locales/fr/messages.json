@@ -827,6 +827,15 @@
   "docPageUpdated": {
     "message": "Image $1 mise à jour"
   },
+  "docEditedElsewhereOne": {
+    "message": "L'image $1 a des modifications non enregistrées dans un autre onglet, et elles manqueraient ici. Enregistrez-les dans cet onglet, puis réessayez."
+  },
+  "docEditedElsewhere": {
+    "message": "Les images $1 ont des modifications non enregistrées dans d'autres onglets, et elles manqueraient ici. Enregistrez-les dans ces onglets, puis réessayez."
+  },
+  "docGoWithout": {
+    "message": "Continuer sans elles"
+  },
   "docSaved": {
     "message": "PDF enregistré. Les images restent dans la collection jusqu'à ce que vous la vidiez."
   },
@@ -1378,6 +1387,12 @@
   },
   "newsAll": {
     "message": "Toutes les nouveautés"
+  },
+  "newsFixTitle": {
+    "message": "Un défaut important a été corrigé"
+  },
+  "newsFixText": {
+    "message": "Si vous masquiez ou floutiez quelque chose dans une image de la collection, ou dans une longue page divisée en parties, et que vous enregistriez ou imprimiez le tout sans appuyer d'abord sur « Enregistrer les modifications », le masque manquait dans le fichier. Si vous avez des fichiers enregistrés ainsi, vérifiez-les à nouveau."
   },
   "newsClose": {
     "message": "Fermer"

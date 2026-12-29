@@ -273,15 +273,21 @@ document.querySelector('#version').textContent = `Picantex ${chrome.runtime.getM
 
 // Novità: dopo un aggiornamento (vedi onInstalled in background.js) il riquadro resta finché non lo chiudi.
 // «Tutte le novità» apre la pagina del sito nella lingua di Picantex.
-const { news } = await chrome.storage.local.get('news');
+const { news, newsFix } = await chrome.storage.local.get(['news', 'newsFix']);
 const version = chrome.runtime.getManifest().version;
 // Le novità sono della versione vera e propria: la 1.9.1 mostra quelle della 1.9 (vedi background.js)
 const release = version.split('.').slice(0, 2).join('.');
-if (news === release && t('newsText') !== 'newsText') {
+// La correzione della 1.13.2 passa davanti alle novità: chi ha file salvati con quel difetto deve ricontrollarli
+if (newsFix) {
+  document.querySelector('#news-title').textContent = t('newsFixTitle');
+  document.querySelector('#news-title').style.display = 'block';
+  document.querySelector('#news-text').textContent = t('newsFixText');
+  document.querySelector('#news').hidden = false;
+} else if (news === release && t('newsText') !== 'newsText') {
   document.querySelector('#news-title').textContent = t('newsTitle', release);
   document.querySelector('#news').hidden = false;
 }
-const closeNews = () => chrome.storage.local.remove('news');
+const closeNews = () => chrome.storage.local.remove(['news', 'newsFix']);
 document.querySelector('#news-close').addEventListener('click', async () => {
   await closeNews();
   document.querySelector('#news').hidden = true;
