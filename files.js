@@ -58,6 +58,30 @@ export function hostOf(url) {
   }
 }
 
+// Da dove viene un'immagine, per le righe della raccolta: { kind, name }. address: l'indirizzo della pagina o del file aperto
+// da una scheda; per le pagine di Chrome e delle estensioni, che un sito non ce l'hanno, name è il titolo.
+export function originOf(address, title = '') {
+  let url;
+  try {
+    url = new URL(address);
+    if (url.protocol === 'blob:') url = new URL(url.origin);
+  } catch {
+    return { kind: 'computer', name: '' };
+  }
+  if (url.protocol === 'clipboard:') return { kind: 'clipboard', name: '' };
+  if (/^https?:$/.test(url.protocol)) return { kind: 'site', name: hostOf(url.href) };
+  if (url.protocol === 'file:') return { kind: 'computer', name: '' };
+  return { kind: 'page', name: title || url.href };
+}
+
+// Un'immagine trascinata da una pagina web arriva come file, con accanto il suo indirizzo: viene da quel sito, non dal computer.
+// Prima quello dell'immagine: se fa da link, l'altro è la pagina a cui porta. Si legge subito, nell'evento.
+export function draggedFrom(data) {
+  if (data.files.length !== 1) return undefined;
+  const picture = new DOMParser().parseFromString(data.getData('text/html'), 'text/html').querySelector('img')?.getAttribute('src');
+  return [picture, data.getData('text/uri-list')].find((address) => /^https?:/i.test(address || ''));
+}
+
 export function safeName(text = '') {
   return clip(String(text).normalize('NFC').replace(/[^\p{L}\p{N} ._()-]+/gu, ' ').replace(/\s+/g, ' '), 80);
 }

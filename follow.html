@@ -38,6 +38,12 @@
     <!-- Eliminare tutte le note a fianco, con una conferma (vedi showClear in follow.js) -->
     <p class="clear" id="clear"></p>
   </footer>
+  <!-- Il segno sull'icona, spento di serie dalla 1.14 (vedi marksOn in background.js); in incognito non c'è -->
+  <div id="marks" hidden>
+    <p id="marks-news" hidden><span data-i18n="iconMarksNews"></span> <button class="btn" data-i18n="iconMarksSeen"></button></p>
+    <label><input type="checkbox" id="marks-on"> <span data-i18n="iconMarks"></span></label>
+    <p class="hint" data-i18n="iconMarksWhy"></p>
+  </div>
   <script type="module" src="follow.js"></script>
 </body>
 </html>

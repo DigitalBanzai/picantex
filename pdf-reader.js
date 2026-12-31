@@ -44,6 +44,7 @@ function cleanPage(result) {
     blob: result.blob instanceof Blob ? result.blob : undefined,
     bitmap: result.bitmap instanceof ImageBitmap ? result.bitmap : undefined,
     width: result.width, height: result.height, unit: result.scale * POINTS_PER_CSS_PIXEL, words,
+    turned: result.turned === true, // c'è anche del testo ruotato, che in words non c'è
   };
 }
 
@@ -135,7 +136,8 @@ export const laneCount = () => Math.max(1, Math.min(MAX_LANES, (navigator.hardwa
 
 // Un lettore di PDF: lanes pagine isolate che lavorano insieme sullo stesso PDF.
 // open(blob, password) → { pages, sizes } (sizes in punti); render(number, options) → { blob | bitmap, width,
-// height, unit, words }. options: scale (pixel per punto, di serie PAGE_SCALE), text (anche il testo), type
+// height, unit, words }. options: scale (pixel per punto, di serie PAGE_SCALE), text (anche il testo), textScale (le sue misure, di
+// serie quelle dell'immagine), type
 // ('image/png' o 'image/jpeg') oppure bitmap: true (un'immagine pronta da disegnare, senza comprimerla), limit.
 export function createReader({ host = document.body, lanes = laneCount() } = {}) {
   const all = [createLane(host)];
@@ -168,14 +170,14 @@ export function createReader({ host = document.body, lanes = laneCount() } = {})
         sizes: sizes.map(({ width, height }) => ({ width: Number(width) || 595, height: Number(height) || 842 })),
       };
     },
-    async render(number, { scale = PAGE_SCALE, text = false, type = 'image/png', bitmap = false, limit = PAGE_LIMIT } = {}) {
+    async render(number, { scale = PAGE_SCALE, text = false, textScale = scale, type = 'image/png', bitmap = false, limit = PAGE_LIMIT } = {}) {
       // Il lettore meno occupato; se sono tutti al lavoro se ne apre un altro, finché ce n'è
       let lane = all.reduce((best, one) => (one.busy < best.busy ? one : best));
       if (lane.busy > 0 && extra > 0) {
         await grow();
         lane = all.reduce((best, one) => (one.busy < best.busy ? one : best));
       }
-      return cleanPage(await lane.render({ page: number, scale, text, type, bitmap }, limit));
+      return cleanPage(await lane.render({ page: number, scale, text, textScale, type, bitmap }, limit));
     },
     close() {
       for (const lane of all.splice(0)) lane.close();

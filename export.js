@@ -5,14 +5,15 @@ import { drawScene } from './shapes.js';
 
 const JPEG_QUALITY = 0.92;
 
-// Disegna schermata e annotazioni su un canvas nuovo, limitato all'area di ritaglio
-export function compose({ base, objects, crop }) {
+// Disegna schermata e annotazioni su un canvas nuovo, limitato all'area di ritaglio. rows: solo le prime righe (per la
+// miniatura basta la cima, e un'immagine lunghissima non si ridisegna tutta a ogni segno)
+export function compose({ base, objects, crop }, rows = crop.h) {
   const canvas = document.createElement('canvas');
   canvas.width = crop.w;
-  canvas.height = crop.h;
+  canvas.height = Math.max(1, Math.min(crop.h, Math.ceil(rows)));
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.translate(-crop.x, -crop.y);
-  drawScene(ctx, base, objects);
+  drawScene(ctx, base, objects, null, canvas.height < crop.h ? { y: crop.y, h: canvas.height } : null);
   return canvas;
 }
 

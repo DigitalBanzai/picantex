@@ -1,7 +1,6 @@
 // Aiuto: carica il testo nella lingua scelta in Picantex (help/<lingua>.html), ne costruisce l'indice e
-// mette nella sezione Privacy il pulsante che svuota subito l'archivio delle catture e il riquadro dei permessi.
+// mette nella sezione Privacy il pulsante che apre Fantasma e il riquadro dei permessi.
 import { LANGUAGES, loadLanguage, localizePage, t } from './i18n.js';
-import { clearCaptures } from './store.js';
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -135,38 +134,15 @@ searchInput.addEventListener('keydown', (e) => {
   }
 });
 
-// --- Svuotare l'archivio delle catture, con una conferma ---
+// --- Fantasma (vedi ghost.js): cancellare tutto, o lavorare in incognito ---
 
-const purge = $('.purge');
-if (purge) {
-  const button = (text, className, onClick) => {
-    const el = document.createElement('button');
-    el.className = `btn ${className}`;
-    el.textContent = text;
-    el.addEventListener('click', onClick);
-    return el;
-  };
-  const showStart = (message = '') => {
-    const done = document.createElement('span');
-    done.className = 'done';
-    done.textContent = message;
-    purge.replaceChildren(button(t('purgeButton'), 'danger', ask), done);
-  };
-  const ask = () => {
-    const question = document.createElement('p');
-    question.className = 'ask';
-    question.textContent = t('purgeAsk');
-    purge.replaceChildren(question, button(t('purgeYes'), 'danger', run), button(t('purgeNo'), '', () => showStart()));
-  };
-  const run = async () => {
-    try {
-      const count = await clearCaptures();
-      showStart(count ? t('purgeDone', count) : t('purgeEmpty'));
-    } catch (error) {
-      showStart(t('errorFailed', error.message));
-    }
-  };
-  showStart();
+const ghost = $('.ghost');
+if (ghost) {
+  const button = document.createElement('button');
+  button.className = 'btn';
+  button.textContent = t('ghostGuide');
+  button.addEventListener('click', () => chrome.tabs.create({ url: 'ghost.html' }));
+  ghost.append(button);
 }
 
 // --- Il permesso facoltativo della cattura di più schede (1.12, deciso il 28/11) ---

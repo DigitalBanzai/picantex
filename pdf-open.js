@@ -2,9 +2,12 @@
 // mettere nel documento a più pagine. A leggere il PDF è PDF.js, chiuso nella pagina isolata
 // pdf-sandbox.html: questa pagina gli manda il file e ne riceve soltanto immagini e parole, che
 // controlla prima di usarle.
+import './vanish-page.js';
 import { loadLanguage, localizePage, t } from './i18n.js';
 import { createReader, pageSize, timeLeft } from './pdf-reader.js';
-import { countPages, loadCapture, purgeOldCaptures, saveCapture, savePage, savePages, saveSource } from './store.js';
+import { countPages, linkCapture, loadCapture, purgeOldCaptures, saveCapture, savePage, savePages, saveSource } from './store.js';
+import { draggedFrom } from './files.js';
+import { findEditable } from './editable.js';
 import { fetchFromTab, isLocalFile } from './tab-file.js';
 const $ = (selector) => document.querySelector(selector);
 // Il lettore dei PDF (vedi pdf-reader.js): più pagine isolate che disegnano insieme
@@ -22,6 +25,7 @@ const state = {
   anchor: null,       // ultima pagina cliccata, per scegliere un intervallo con Maiusc
   busy: false,
   stop: false,        // «Ferma» premuto durante la preparazione delle pagine
+  from: 'file:',      // da dove viene il PDF (vedi openFile)
   password: undefined, // quella con cui il PDF si è aperto, per riaprirlo se la pagina isolata va riavviata
 };
 
@@ -68,7 +72,7 @@ async function fromUrl(src, name, tabId) {
   $('#file-name').textContent = name;
   toast(t('pdfDownloading'), 120000);
   const blob = await fetchFromTab(src, tabId, isPdfData);
-  if (blob) return openFile(blob, name);
+  if (blob) return openFile(blob, name, src);
   $('#toast').hidden = true;
   showChoose(t(isLocalFile(src) ? 'pdfLocalHint' : 'pdfDownloadFailed', name));
 }
@@ -81,7 +85,7 @@ async function isPdfData(blob) {
 const isImageFile = (file, name = file.name || '') => /^image\//.test(file.type) || /\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name);
 
 // Un'immagine qui non serve: si apre nell'editor, come se l'avessi aperta da lì
-async function openImageInEditor(blob, name) {
+async function openImageInEditor(blob, name, from) {
   try {
     (await createImageBitmap(blob)).close();
   } catch {
@@ -90,12 +94,24 @@ async function openImageInEditor(blob, name) {
   }
   const id = crypto.randomUUID();
   await purgeOldCaptures();
-  await saveCapture({ id, created: Date.now(), mode: 'image', title: name, url: '', frames: [{ blob, y: 0 }] });
+  await saveCapture({ id, created: Date.now(), mode: 'image', title: name, url: '', from, frames: [{ blob, y: 0 }] });
   location.replace(`editor.html?id=${id}`);
 }
 
-async function openFile(blob, name) {
-  if (isImageFile(blob, name)) return openImageInEditor(blob, name);
+// Un file modificabile non è un PDF da sfogliare ma un'immagine con i suoi segni: lo apre l'editor, che chiede la password
+async function openEditableInEditor(blob, name, from) {
+  const id = crypto.randomUUID();
+  await purgeOldCaptures();
+  await saveCapture({ id, created: Date.now(), mode: 'file', title: name, url: '', from, blob });
+  location.replace(`editor.html?file=${id}`);
+}
+
+// from: l'indirizzo, se il PDF viene da una scheda di Chrome: la raccolta dice da quale sito
+// plain: un file modificabile di cui si vogliono le pagine come sono (vedi openPdf in editor.js)
+async function openFile(blob, name, from = 'file:', plain = false) {
+  if (!plain && await findEditable(blob).catch(() => null)) return openEditableInEditor(blob, name, from);
+  if (isImageFile(blob, name)) return openImageInEditor(blob, name, from);
+  state.from = from;
   state.blob = blob;
   state.source = null;
   state.name = name || 'PDF';
@@ -320,8 +336,8 @@ async function openInEditor() {
     const done = await eachChosen(async (page, number) => {
       const id = crypto.randomUUID();
       await saveCapture({
-        id, created: Date.now(), mode: 'image', title: pageTitle(number), url: '', dpr: page.unit,
-        frames: [{ blob: page.blob, y: 0 }], text: { scale: 1, words: page.words },
+        id, created: Date.now(), mode: 'image', title: pageTitle(number), url: '', from: state.from, dpr: page.unit,
+        frames: [{ blob: page.blob, y: 0 }], text: { scale: 1, words: page.words }, turned: page.turned,
       });
       await chrome.tabs.create({ url: `editor.html?id=${id}`, index: tab.index + 1, openerTabId: tab.id, active: true });
     });
@@ -340,7 +356,7 @@ async function openInEditor() {
     const page = first.blob ? first : await pdf.render(first.number, { text: true });
     const id = crypto.randomUUID();
     await saveCapture({
-      id, created: Date.now(), mode: 'image', title: pageTitle(first.number), url: '', dpr: page.unit,
+      id, created: Date.now(), mode: 'image', title: pageTitle(first.number), url: '', from: state.from, dpr: page.unit,
       frames: [{ blob: page.blob, y: 0 }], text: { scale: 1, words: page.words }, docPage: first.id,
       pdfPages: { count: added.length, before, ids: added.map((one) => one.id) },
     });
@@ -389,9 +405,10 @@ async function putInDocument(numbers) {
   await saveSource({ id: source, blob: state.blob, name: state.name, pages: state.sizes.length, created: now });
   const pages = numbers.map((number, index) => ({
     id: crypto.randomUUID(), order: now + index, created: now, source, number,
-    ...pageSize(state.sizes[number - 1]), title: pageTitle(number), url: '',
+    ...pageSize(state.sizes[number - 1]), title: pageTitle(number), url: '', from: state.from,
   }));
   await savePages(pages);
+  if (params.has('id')) await linkCapture(params.get('id'), { source });
   // Le schede dell'editor aperte aggiornano il loro pannello del documento
   new BroadcastChannel('document').postMessage('changed');
   return pages.map(({ id, number }) => ({ id, number }));
@@ -405,10 +422,11 @@ async function putRenderedPages() {
     await savePage({
       id, order: Date.now() + added.length, created: Date.now(),
       blob: page.blob, thumb: await thumbnailOf(page.blob), width: page.width, height: page.height,
-      unit: page.unit, title: pageTitle(number), url: '', words: page.words,
+      unit: page.unit, title: pageTitle(number), url: '', from: state.from, words: page.words, turned: page.turned,
     });
     added.push({ id, number, blob: page.blob, unit: page.unit, words: page.words });
   });
+  if (params.has('id')) await linkCapture(params.get('id'), { copyOf: added.map((one) => one.id) });
   new BroadcastChannel('document').postMessage('changed');
   return done ? added : null;
 }
@@ -468,7 +486,7 @@ window.addEventListener('drop', (e) => {
   // Un PDF, oppure un'immagine (che va nell'editor)
   const files = [...e.dataTransfer.files];
   const file = files.find((entry) => entry.type === 'application/pdf' || /\.pdf$/i.test(entry.name)) || files.find((entry) => isImageFile(entry));
-  if (file) openFile(file, file.name);
+  if (file) openFile(file, file.name, draggedFrom(e.dataTransfer));
 });
 
 await loadLanguage();
@@ -480,6 +498,6 @@ showNotice(pdfNotice !== 'seen');
 // uno aperto in una scheda di Chrome arriva come indirizzo, e lo si scarica da lì
 const params = new URLSearchParams(location.search);
 const capture = params.has('id') ? await loadCapture(params.get('id')) : null;
-if (capture?.mode === 'pdf' && capture.blob) openFile(capture.blob, capture.title);
+if (capture?.mode === 'pdf' && capture.blob) openFile(capture.blob, capture.title, capture.from, capture.plain);
 else if (params.has('src')) fromUrl(params.get('src'), params.get('name') || 'PDF', params.get('tab'));
 else showChoose();

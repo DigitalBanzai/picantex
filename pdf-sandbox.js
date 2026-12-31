@@ -38,11 +38,13 @@ async function open({ data, password }) {
 
 // Disegna una pagina. scale: pixel per punto tipografico. text: anche il testo, parola per parola.
 // bitmap: restituisce l'immagine pronta da disegnare, senza comprimerla (più veloce per chi la usa subito)
-async function render({ page: number, scale, text, type = 'image/png', bitmap = false }) {
+// textScale: le misure delle parole, se l'immagine serve più piccola (vedi searchable in document.js)
+async function render({ page: number, scale, text, textScale = scale, type = 'image/png', bitmap = false }) {
   if (!doc) throw new Error('reader');
   const page = await doc.getPage(number);
   const natural = page.getViewport({ scale: 1 });
-  const fit = Math.min(scale, Math.sqrt(MAX_PIXELS / (natural.width * natural.height)));
+  const fits = (wanted) => Math.min(wanted, Math.sqrt(MAX_PIXELS / (natural.width * natural.height)));
+  const fit = fits(scale);
   const viewport = page.getViewport({ scale: fit });
   const canvas = new OffscreenCanvas(Math.max(1, Math.round(viewport.width)), Math.max(1, Math.round(viewport.height)));
   const ctx = canvas.getContext('2d');
@@ -53,12 +55,17 @@ async function render({ page: number, scale, text, type = 'image/png', bitmap = 
   // in una pagina nascosta (o in una scheda in secondo piano) non arrivano mai. Così la pagina esce
   // anche com'è sulla carta, moduli compresi.
   await page.render({ canvas, viewport, background: '#ffffff', intent: 'print' }).promise;
-  const words = text ? wordsOf((await page.getTextContent()).items, viewport) : [];
+  const items = text ? (await page.getTextContent()).items : [];
+  const words = wordsOf(items, page.getViewport({ scale: fits(textScale) }));
+  const turned = items.some((item) => item.str?.trim() && isTurned(pdfjs.Util.transform(viewport.transform, item.transform)));
   page.cleanup();
-  if (bitmap) return { bitmap: canvas.transferToImageBitmap(), width: canvas.width, height: canvas.height, scale: fit, words };
+  if (bitmap) return { bitmap: canvas.transferToImageBitmap(), width: canvas.width, height: canvas.height, scale: fit, words, turned };
   const blob = await canvas.convertToBlob(type === 'image/jpeg' ? { type, quality: 0.85 } : { type });
-  return { blob, width: canvas.width, height: canvas.height, scale: fit, words };
+  return { blob, width: canvas.width, height: canvas.height, scale: fit, words, turned };
 }
+
+// Il testo ruotato o inclinato, come la firma digitale in verticale sul margine
+const isTurned = ([a, b, c, d]) => Math.abs(b) > Math.abs(a) * 0.05 || Math.abs(c) > Math.abs(d) * 0.05 || a <= 0;
 
 // Il testo della pagina nella forma che usa Picantex per le catture (vedi editor.js): parole con il
 // separatore che le precede (s) e il rettangolo che occupano nell'immagine. PDF.js dà pezzi di testo
@@ -69,8 +76,8 @@ function wordsOf(items, viewport) {
   for (const item of items) {
     if (!item.str || !item.str.trim()) continue;
     const [a, b, c, d, e, f] = pdfjs.Util.transform(viewport.transform, item.transform);
-    // Il testo ruotato o inclinato resta fuori: la sua posizione non si descrive con un rettangolo
-    if (Math.abs(b) > Math.abs(a) * 0.05 || Math.abs(c) > Math.abs(d) * 0.05 || a <= 0) continue;
+    // Resta fuori: la sua posizione non si descrive con un rettangolo. render() dice che c'è (turned)
+    if (isTurned([a, b, c, d])) continue;
     const size = Math.hypot(c, d);
     const width = item.width * viewport.scale;
     if (!(size > 0.5 && width > 0)) continue;

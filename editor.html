@@ -84,6 +84,10 @@
       <option value="fr">Français</option>
       <option value="it">Italiano</option>
     </select>
+    <!-- Fantasma (Radu, 30/12/2026): lavorare in incognito, o cancellare tutto. Apre una pagina sua (vedi ghost.js) -->
+    <button class="btn icon" data-action="ghost" data-i18n-title="ghostButton">
+      <svg viewBox="0 0 24 24"><path d="M5 20.5V11a7 7 0 0 1 14 0v9.5l-2.4-2-2.3 2-2.3-2-2.3 2-2.3-2z"/><circle cx="9.6" cy="11" r="1.2" fill="currentColor" stroke="none"/><circle cx="14.4" cy="11" r="1.2" fill="currentColor" stroke="none"/></svg>
+    </button>
 
     <!-- Tendina del formato: PNG, JPEG, PDF e, sotto PDF, i link (vedi editor.js) -->
     <div class="dropdown" id="format-menu" hidden>
@@ -185,6 +189,9 @@
       <button data-tool="pagetext" data-i18n-title="toolPageTextNone" disabled>
         <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5" stroke-dasharray="3 2.6"/><path d="M7.5 9.5h9M7.5 12.5h9M7.5 15.5h5"/></svg>
       </button>
+      <button data-action="find" data-i18n-title="findTitle">
+        <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
+      </button>
       <hr>
       <button id="color-button" data-action="colors" data-i18n-title="colorsTitle">
         <span class="ring"><span class="dot"></span></span>
@@ -194,9 +201,11 @@
     <div id="stage">
       <div id="canvas-wrap">
         <canvas id="canvas"></canvas>
-        <textarea id="text-editor" spellcheck="false" hidden></textarea>
+        <textarea id="text-editor" spellcheck="false" autocomplete="off" writingsuggestions="false" hidden></textarea>
         <!-- Tentativo (Radu, 20/12/2026): «⋯» sul segno scelto apre accanto a lui le sue opzioni (vedi editor.js) -->
         <button id="mark-more" data-i18n-title="markMoreTitle" hidden>⋯</button>
+        <!-- «⋯» accanto alla parola trovata (vedi find.js) -->
+        <button id="find-more" data-i18n-title="findMoreTitle" hidden>⋯</button>
         <div id="crop-actions" hidden>
           <button class="btn accent" data-action="crop-apply" data-i18n="cropApply" data-i18n-title="cropApplyTitle"></button>
           <button class="btn" data-action="crop-cancel" data-i18n-title="cropCancelTitle">✕</button>
@@ -204,7 +213,7 @@
       </div>
       <div id="open-panel" hidden>
         <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>
-        <p data-i18n="openPrompt"></p>
+        <p id="open-prompt"></p>
         <button class="btn accent" data-action="open" data-i18n="openChoose"></button>
       </div>
       <p id="message" hidden></p>
@@ -217,6 +226,16 @@
         <button class="hint" data-hint="hintDocument" data-section="document" data-i18n-title="helpWhat">?</button>
         <button class="btn icon" data-doc="close" data-i18n-title="docCloseTitle">✕</button>
       </header>
+      <!-- Una cattura fermata a metà si può continuare anche dopo che l'avviso è sparito (vedi drawPending in document.js) -->
+      <div id="doc-resume" hidden>
+        <b data-i18n="resumeStrip"></b>
+        <span id="doc-resume-page"></span>
+        <span id="doc-resume-lost" data-i18n="resumeStripLost" hidden></span>
+        <div class="row">
+          <button class="btn accent" data-doc="resume" data-i18n="resumeCapture" data-i18n-title="popupResumeNote"></button>
+          <button class="btn" data-doc="resume-skip" data-i18n="resumeSkip" data-i18n-title="resumeSkipTitle"></button>
+        </div>
+      </div>
       <p id="doc-empty" data-i18n="docEmpty"></p>
       <ol id="doc-pages"></ol>
       <!-- «Scegli le pagine…»: si spuntano le pagine da salvare in un PDF (vedi document.js, choosePages) -->
@@ -225,21 +244,42 @@
         <button class="btn accent" data-doc="save-chosen"></button>
         <button class="btn" data-doc="choose-cancel" data-i18n="docChooseCancel"></button>
       </div>
+      <!-- Il cestino, al posto della raccolta (vedi drawTrash in document.js) -->
+      <div id="doc-trash" hidden>
+        <button class="btn" data-doc="trash-close"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span data-i18n="trashClose"></span></button>
+        <p id="trash-note"></p>
+        <ol id="trash-pages"></ol>
+        <div id="trash-actions">
+          <button class="btn" data-doc="trash-all" data-i18n="trashPutBackAll"></button>
+          <button class="btn danger" data-doc="trash-empty" data-i18n="trashEmpty"></button>
+          <div id="trash-confirm" hidden>
+            <span data-i18n="trashEmptyAsk"></span>
+            <div class="row">
+              <button class="btn danger" data-doc="trash-yes" data-i18n="trashEmptyYes"></button>
+              <button class="btn" data-doc="trash-no" data-i18n="docClearNo"></button>
+            </div>
+          </div>
+        </div>
+      </div>
       <div id="doc-actions">
-        <!-- L'immagine aperta: «Aggiungi questa immagine», oppure, se è già nella raccolta, «Salva le modifiche
-             nell'immagine N», acceso solo quando c'è qualcosa da salvare; accanto, «come nuova» (vedi syncAddButton) -->
+        <!-- L'immagine aperta: «Aggiungi questa immagine», oppure, se è già nella raccolta, una riga che dice che le
+             modifiche si salvano da sole, e «Duplica» (vedi syncAddButton) -->
         <div class="add-row">
           <button class="btn accent" data-doc="add">
             <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="docAdd"></span>
           </button>
-          <button class="btn as-new" data-doc="add-new" data-i18n="docAddAsNew" data-i18n-title="docAddAsNewTitle" hidden></button>
+          <div id="doc-kept" hidden>
+            <span></span>
+            <button class="btn" data-doc="duplicate" data-i18n="docDuplicate" data-i18n-title="docDuplicateTitle"></button>
+            <button class="btn" data-doc="keep-again" data-i18n="docRetry" hidden></button>
+          </div>
         </div>
         <button class="btn" data-doc="files" data-i18n-title="docAddFilesTitle">
           <svg viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2.5h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg><span data-i18n="docAddFiles"></span>
         </button>
         <input type="file" id="doc-files" accept="image/*,application/pdf,.pdf" multiple hidden>
         <button class="btn danger" data-doc="clear">
-          <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><span data-i18n="docClear"></span>
+          <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h8M4 18h8M15 13l5 5M20 13l-5 5"/></svg><span data-i18n="docClear"></span>
         </button>
         <div id="doc-confirm" hidden>
           <span id="doc-confirm-text"></span>
@@ -248,11 +288,44 @@
             <button class="btn" data-doc="clear-no" data-i18n="docClearNo"></button>
           </div>
         </div>
+        <button class="btn" data-doc="trash" data-i18n-title="trashOpenTitle">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><span data-i18n="trashTitle"></span><b id="trash-count" hidden></b>
+        </button>
       </div>
     </aside>
   </div>
 
+  <!-- La ricerca nel testo (vedi find.js) -->
+  <div id="find-bar" hidden>
+    <i class="grip"></i>
+    <div class="row">
+      <input id="find-input" type="text" autocomplete="off" spellcheck="false" writingsuggestions="false">
+      <span id="find-count"></span>
+      <button class="btn icon" data-find="prev" data-i18n-title="findPrev"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+      <button class="btn icon" data-find="next" data-i18n-title="findNext"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <button class="btn icon" data-find="close" data-i18n-title="findClose">✕</button>
+    </div>
+    <div class="row scope" id="find-scope"><button data-find="here" data-i18n="findHere"></button><button data-find="all" data-i18n="findAll"></button></div>
+    <p id="find-note" hidden></p>
+    <button class="btn" id="find-try" data-find="all" data-i18n="findTryAll" hidden></button>
+    <button class="btn" id="find-cover-all" data-find="cover-all" hidden></button>
+    <div id="find-done" hidden>
+      <p></p>
+      <button class="btn" data-find="undo-all"></button>
+      <button class="btn icon" data-find="done-close" data-i18n-title="findDoneClose">✕</button>
+    </div>
+  </div>
+  <div id="find-menu" hidden>
+    <i class="grip"></i>
+    <button data-find-mark="highlight"><svg viewBox="0 0 24 24"><path d="M15 3.5l5.5 5.5-8.5 8.5-5.5-5.5z"/><path d="M6.5 12L4 17.5l2.5 2.5L12 17.5"/><path d="M13 21h8"/></svg><span data-i18n="findHighlight"></span></button>
+    <button data-find-mark="cover"><svg viewBox="0 0 24 24"><rect x="3.5" y="7.5" width="17" height="9" rx="1" fill="currentColor"/></svg><span data-i18n="findCover"></span></button>
+    <button data-find-mark="rect"><svg viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="12" rx="1"/></svg><span data-i18n="findRect"></span></button>
+    <button data-find-mark="ellipse"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="6.5"/></svg><span data-i18n="findEllipse"></span></button>
+    <label><input type="checkbox" id="find-every"><span id="find-every-label"></span></label>
+  </div>
+
   <div id="mark-menu" hidden>
+    <i class="grip"></i>
     <div class="swatches" id="mark-colors">
       <!-- dopo i sei colori (vedi editor.js): un colore qualsiasi, con il selettore di Chrome -->
       <label class="custom" data-i18n-title="markCustomColor">+<input type="color" id="mark-custom-color"></label>
@@ -347,7 +420,7 @@
   <div class="flyout" id="color-pop" hidden>
     <div id="swatches">
     <button data-color="#e53935" data-keep-focus data-i18n-title="colorRed"></button>
-    <button data-color="#ffeb3b" data-keep-focus data-i18n-title="colorYellow"></button>
+    <button data-color="#ffff00" data-keep-focus data-i18n-title="colorYellow"></button>
     <button data-color="#43a047" data-keep-focus data-i18n-title="colorGreen"></button>
     <button data-color="#1e88e5" data-keep-focus data-i18n-title="colorBlue"></button>
     <button data-color="#111111" data-keep-focus data-i18n-title="colorBlack"></button>

@@ -1,6 +1,16 @@
 // Editor: mostra la schermata catturata e gestisce strumenti, ritaglio e salvataggio.
-import { SHEET_NAMES, addToDocument, announceEditing, choosePages, drawDocument, keepOnlyNew, openInCollection, pageCount, pageLayout, partsOf, printCaptureParts, printDocument, printImages, removeOldPages, saveCaptureParts, saveDocumentImages, saveDocumentPdf, saveImageSheets, setPageLayout, setupDocument, sheetLayout, toggleDocument } from './document.js';
+import './vanish-page.js';
+import {
+  SHEET_NAMES, addToDocument, announceEditing, choosePages, closeOthers, coverPage, coveredPages, drawDocument,
+  freshPage, holdPage, isBinned, keepMarks, keepOnlyNew, markAsPart, onAllPages, openInCollection, pageCount,
+  pageLayout, pageOf, partsOf, printCaptureParts, printDocument, printImages, reopen, saveCaptureParts,
+  saveDocumentImages, saveDocumentPdf, saveImageSheets, searchable, setPageLayout, setupDocument, sheetLayout,
+  showInList, takeOver, toggleDocument, uncoverPage,
+} from './document.js';
+import { floatingMenu } from './drag.js';
+import { closeFind, collectionChangedFind, dodgeFind, drawFound, escapeFind, findArea, findIsOpen, keepFind, openFind, placeFound, refreshFind, renamedFind, resumeFind, setupFind } from './find.js';
 import { buildFileName, compose, download, encode, fileSize, pdfWeight, setPdfWeight, weighedPdf, weightNotice } from './export.js';
+import { draggedFrom } from './files.js';
 import { embedInPng, findEditable, openEditable, packEditable } from './editable.js';
 import { linkListImages, linkListOn, linksOn } from './links.js';
 import { buildBase } from './frames.js';
@@ -11,7 +21,8 @@ import {
 } from './shapes.js';
 import { POINTS_PER_CSS_PIXEL } from './pdf.js';
 import { fetchFromTab, isLocalFile, openFileUrl } from './tab-file.js';
-import { loadCapture, purgeOldCaptures, saveCapture } from './store.js';
+import { deleteCapture, loadCapture, purgeOldCaptures, saveCapture } from './store.js';
+import { boxesNear, centerOf, hiddenWords, lookOf, visibleLinks, visibleWords, wordUnderNote } from './visible.js';
 import { addStamp, embedStamp, pdfInfo, renderFingerprint, sha256, verifyEnabled, watchVerify } from './verify.js';
 import { openHelp, setupHints } from './hint.js';
 import { countSave, setupRating } from './rating.js';
@@ -71,7 +82,7 @@ const state = {
   zoom: 1,           // un fattore, oppure 'width' / 'page' per adattare l'immagine alla finestra
   meta: {},
   style: {
-    color: '#e53935', highlight: '#ffeb3b', cover: '#111111',
+    color: '#e53935', highlight: '#ffff00', cover: '#111111',
     width: 4, size: 20, bold: false, italic: false,
     // Bollini: stile del contenuto, testo o simbolo (per gli stili che non contano), sottobollino
     stepStyle: 'number', stepLabel: '', stepSub: false,
@@ -84,27 +95,72 @@ async function init() {
   languageSelect.value = await loadLanguage();
   localizePage();
   showVerify(await verifyEnabled());
+  setupFind({
+    ready: () => Boolean(state.base),
+    words: () => state.text,
+    look: lookOfWords,
+    marks: marksAround,
+    collection: searchable,
+    docPage: () => state.meta.docPage,
+    openPage: (id) => reopen(id),
+    view: () => state,
+    reveal: revealBox,
+    mark: markFound,
+    unmark: (batch) => {
+      if (!state.objects.some((o) => o.batch === batch)) return false;
+      select(null);
+      state.objects = state.objects.filter((o) => o.batch !== batch);
+      commit();
+      requestRender();
+      return true;
+    },
+    settle: () => keepMarks(),
+    inCollection: () => openInCollection(),
+    openId,
+    turned: () => Boolean(state.meta.turned),
+    named: () => [state.meta.title, state.meta.url, ...linksToExport().map((link) => link.href)].filter(Boolean),
+    onAll: onAllPages, coverPage, uncoverPage, coveredPages, hideToast,
+    menuOpened: retireFlyout,
+    free: () => !chosen().length && !state.drag && !state.editing && !state.pendingCrop,
+    deselect: () => chosen().length && select(null),
+    render: () => requestRender(),
+    toast,
+  });
   await setupDocument({
     ready: () => Boolean(state.base),
-    image: () => (commitText(), compose(state)),
-    words: () => wordsToExport(),
-    links: () => linksToExport(),
-    openPdf: (file) => openPdf(file, file.name, true),
+    // Una cattura che si sta ancora aprendo: se la scheda si chiudesse adesso, andrebbe persa
+    loading: () => !state.base && new URLSearchParams(location.search).has('id') && $('#message').hidden,
+    base: () => state.base,
+    cover: (box, unit) => foundMark('cover', box, unit),
+    hasMarks: () => hasMarks(),
+    touched: () => snapshotNow() !== reopened,
+    original: () => originalImage(),
+    openPdf: (file, from) => openPdf(file, file.name, { newTab: true, from }),
+    editableFile: (file, from) => editablePage(file, from),
     docPage: () => state.meta.docPage,
     openPage: (page) => openDocumentPage(page),
-    unit: () => state.unit,
-    meta: () => state.meta,
     stamp: () => verify && stampOn,
     fingerprint: (details) => showSavedFingerprint(details),
-    snapshot: () => history.stack[history.index],
+    snapshot: () => snapshotNow(),
     markSaved: (snapshot) => markInCollection(snapshot),
     toast,
     hideToast,
     // Un avviso diverso da quello con questa azione è sullo schermo (vedi «Annulla» dopo aver svuotato la raccolta)
     toastOther: (action) => !$('#toast').hidden && toastAction !== action,
-    edited: () => Boolean(state.base) && Boolean(state.editing || history.stack[history.index] !== collectionSnapshot),
+    edited: () => Boolean(state.base) && snapshotNow() !== collectionSnapshot,
     setAside: () => setAside(),
+    busy: () => busy || Boolean(document.querySelector('dialog[open]')),
+    settle: () => { commitText(); return keepMarks(); },
+    letGo: (id) => { setAside(); openElsewhere(id); },
+    goneFromList: () => { setAside(); $('#open-panel').hidden = true; fail(t('docGone')); },
+    backInList: () => { $('#message').hidden = true; showOpenPanel(); },
     linkPage: (id) => linkPage(id),
+    collectionChanged: () => collectionChangedFind(),
+    stoppedGroup: () => (state.base && stoppedHere?.group) || null,
+    resume: (one) => resumeCapture(one),
+    height: () => state.base.height,
+    reload: (page, news) => replaceWithPage(page, news),
+    longNotice: (news) => longNotice(news),
     // Aprendo o chiudendo il pannello cambia lo spazio per l'immagine: va riadattata se è "a misura"
     relayout: () => state.base && typeof state.zoom !== 'number' && resizeCanvas(),
   });
@@ -118,6 +174,13 @@ async function init() {
     showOpenPanel();
     return openFromTab(params.get('src'), params.get('name') || '', params.get('tab'));
   }
+  // Un file modificabile arrivato dalla pagina dei PDF (vedi openFile in pdf-open.js): si apre qui, con la password se ce l'ha
+  if (params.has('file')) {
+    const kept = await loadCapture(params.get('file'));
+    if (!kept?.blob) return fail(t('errorNotFound'));
+    showOpenPanel();
+    return openImage(kept.blob, kept.title, kept.from, kept.id);
+  }
   // Dal riepilogo della cattura di più schede, dopo «Metti tutto nel documento»: il documento aperto, con l'avviso
   if (params.has('batch')) {
     showOpenPanel();
@@ -128,6 +191,14 @@ async function init() {
   if (!params.has('id')) return showOpenPanel();
   const capture = await loadCapture(params.get('id'));
   if (!capture) return fail(t('errorNotFound'));
+  // Un'immagine della raccolta: vale ciò che c'è nella raccolta adesso, non quando questa scheda l'ha aperta. E si modifica
+  // in una scheda sola (vedi holdPage in document.js)
+  const page = capture.docPage && pageOf(capture.docPage);
+  if (!page && capture.docPage && isBinned(capture.docPage)) return fail(t('docGone'));
+  if (page) {
+    if (!(await holdPage(page.id))) return openElsewhere(page.id);
+    takeFromCollection(capture, await freshPage(page.id) || page); // o tolta proprio adesso da un'altra scheda
+  }
 
   state.base = await buildBase(capture);
   guardImage(capture);
@@ -145,7 +216,7 @@ async function init() {
   state.unit = capture.dpr || state.pixelRatio;
   // captured: quando l'immagine è stata catturata o aperta; resta quella anche se passa dal documento
   // ads: quante pubblicità ha nascosto «Senza pubblicità»; il timbro lo dichiara (vedi verify.js)
-  state.meta = { url: capture.url, title: capture.title, docPage: capture.docPage, captured: capture.captured ?? capture.created, ads: capture.ads };
+  state.meta = { url: capture.url, title: capture.title, docPage: capture.docPage, captured: capture.captured ?? capture.created, ads: capture.ads, from: capture.from, locked: capture.locked, turned: capture.turned };
   state.crop = { x: 0, y: 0, w: state.base.width, h: state.base.height };
   // Un file modificabile riaperto (vedi openEditableFile): i suoi segni e il suo ritaglio
   if (capture.editable) restoreEditable(capture.editable);
@@ -155,41 +226,35 @@ async function init() {
   updateTitle();
 
   resizeCanvas();
+  // La cattura appena aperta non ha ancora nulla da perdere: lo si sa già prima di commit(), se no guardarla e basta scriverebbe
+  // dei segni vuoti nella raccolta, e «Continua da qui» non accorcerebbe più quella parte (vedi seamBefore in background.js)
+  markInCollection(JSON.stringify({ objects: state.objects, crop: state.crop }));
   commit();
-  markInCollection(); // la cattura appena aperta non ha ancora nulla da perdere
+  reopened = capture.editable && !capture.docPage ? history.stack[history.index] : null;
   setTool('select');
   drawDocument(); // ora c'è un'immagine da poter aggiungere
-  // Cattura fermata a metà: si può continuare da dove si è fermata
+  resumeFind(); // si stava cercando nella raccolta
+  if (closeRest) closeOthers();
+  // Cattura fermata a metà: si può continuare da dove si è fermata. La raccolta si apre con la sua striscia
+  stoppedHere = capture.resume || null;
   const resume = capture.resume && { label: t('resumeCapture'), run: () => resumeCapture(capture.resume) };
   // «Senza pubblicità»: quante ne sono state nascoste, e come riaverle se manca qualcosa (in coda agli altri avvisi).
   // Solo per una cattura appena fatta: un'immagine riaperta dalla raccolta ha il numero per il timbro, non l'avviso
-  const ads = capture.ads > 0 && capture.mode !== 'image' ? ` ${capture.ads === 1 ? t('adsHiddenOne') : t('adsHidden', String(capture.ads))}` : '';
+  const ads = capture.mode !== 'image' ? adsNotice(capture.ads) : '';
+  const left = leftNotice(capture.left);
   if (capture.long) {
-    // Cattura a tappe: le parti sono già nel documento, si può salvare subito il PDF oppure rivederle prima
-    toggleDocument(true, false);
-    const { parts: count, resumed, before = 0, ids = [] } = capture.long;
-    const parts = resumed && count === 1 ? t('resumedPartsOne') : t(resumed ? 'resumedParts' : 'longCaptureParts', count);
-    // Il documento aveva già delle pagine: le nuove sono in fondo, e si può tenere solo quelle
-    const had = before ? ` ${before === 1 ? t('docHadPagesOne') : t('docHadPages', String(before))}` : '';
-    const text = parts + (capture.note ? ` ${t(capture.note)}` : '') + had + ads;
-    // La raccolta aveva già delle immagini: «Tieni solo queste» va per primo, è la scelta che più spesso serve
-    // (Radu, 2/12: le parti di prima si sommavano alle nuove senza che lui se ne accorgesse)
-    toast(text, 120000, [
-      resume,
-      before && ids.length && { label: t('keepOnlyNew'), run: () => askKeepOnly(before, ids) },
-      { label: t('longSaveNow'), run: () => { hideToast(); saveDocumentPdf(); } },
-      // Rivedendo le parti l'avviso si chiude: se il documento aveva già pagine, lo si ricorda con la proposta
-      { label: t('longReview'), run: () => (before && ids.length ? offerKeepOnly(before, ids) : hideToast()) },
-    ]);
+    longNotice(capture);
   } else if (capture.pdfPages) {
     // Più pagine di un PDF aperte nell'editor (vedi pdf-open.js): sono nel documento, qui c'è la prima
     toggleDocument(true, false);
     const { count, before = 0, ids = [] } = capture.pdfPages;
     const had = before ? ` ${before === 1 ? t('docHadPagesOne') : t('docHadPages', String(before))}` : '';
     toast(t('pdfPagesInDocument', count) + had, 30000, before && ids.length ? { label: t('keepOnlyNew'), run: () => askKeepOnly(before, ids) } : null);
-  } else if (resume) toast(t(capture.note) + ads, 120000, resume);
-  else if (capture.editable) toast(t('editableOpened'), 8000);
-  else if (capture.note) toast(t(capture.note) + ads, ads ? 15000 : 8000);
+  } else if (resume) {
+    toggleDocument(true, false);
+    toast(t(capture.note) + left + ads, 120000, resume);
+  } else if (capture.editable && !capture.docPage) toast(t('editableOpened'), 8000);
+  else if (capture.note) toast(t(capture.note) + left + ads, left || ads ? 15000 : 8000);
   else if (ads) toast(ads.trim(), 12000);
   // Foto di un PDF aperto in Chrome: con Picantex se ne avrebbero tutte le pagine e il testo
   if (capture.pdf && capture.url) {
@@ -202,6 +267,35 @@ async function init() {
       },
     });
   }
+}
+
+// La cattura fermata con cui si è aperta questa scheda, se si può continuare
+let stoppedHere = null;
+
+const adsNotice = (count) => (count > 0 ? ` ${count === 1 ? t('adsHiddenOne') : t('adsHidden', String(count))}` : '');
+
+// L'avviso di una cattura a tappe, o di una sua ripresa: anche in una scheda già aperta (vedi refresh in document.js)
+// Le parti di un tentativo interrotto che sono rimaste nella raccolta (vedi dropOld in background.js)
+const leftNotice = (left) => (left ? ` ${t('notePartsLeft')}` : '');
+
+function longNotice({ long, resume, note, left, ads }) {
+  // Cattura a tappe: le parti sono già nel documento, si può salvare subito il PDF oppure rivederle prima
+  toggleDocument(true, false);
+  const { parts: count, resumed, before = 0, ids = [] } = long;
+  const parts = resumed && count === 1 ? t('resumedPartsOne') : t(resumed ? 'resumedParts' : 'longCaptureParts', count);
+  // Il documento aveva già delle pagine: le nuove sono in fondo, e si può tenere solo quelle
+  const had = before ? ` ${before === 1 ? t('docHadPagesOne') : t('docHadPages', String(before))}` : '';
+  const text = `${parts} ${t('longCaptureSizes')}` + (note ? ` ${t(note)}` : '') + leftNotice(left) + had + adsNotice(ads);
+  // La raccolta aveva già delle immagini: «Tieni solo queste» va per primo, è la scelta che più spesso serve
+  // (Radu, 2/12: le parti di prima si sommavano alle nuove senza che lui se ne accorgesse)
+  toast(text, 120000, [
+    resume && { label: t('resumeCapture'), run: () => resumeCapture(resume) },
+    before && ids.length && { label: t('keepOnlyNew'), run: () => askKeepOnly(before, ids) },
+    { label: t('longSaveNow'), run: () => { hideToast(); saveDocumentPdf(); } },
+    // Rivedendo le parti l'avviso si chiude: se il documento aveva già pagine, lo si ricorda con la proposta
+    { label: t('longReview'), run: () => (before && ids.length ? offerKeepOnly(before, ids) : hideToast()) },
+  ]);
+  if (resumed) showInList(ids[0]); // la prima delle parti nuove
 }
 
 // Svuotando la raccolta, l'immagine aperta che ne faceva parte se ne va con lei: l'editor resta vuoto, ma per
@@ -221,6 +315,7 @@ function setAside() {
   document.title = t('editorTitle');
   $('#size-image').textContent = '';
   $('#size-zoom').textContent = '';
+  closeFind();
   showOpenPanel();
   drawDocument();
   return () => {
@@ -241,6 +336,52 @@ function setAside() {
     drawDocument();
     return true;
   };
+}
+
+// L'originale, il testo e i segni come sono nella raccolta. Di una pagina leggera di un PDF la raccolta non ha l'immagine:
+// resta quella con cui la scheda si è aperta.
+function takeFromCollection(capture, page) {
+  if (page.blob) {
+    Object.assign(capture, {
+      frames: [{ blob: page.blob, y: 0 }], dpr: page.unit, size: undefined, rect: undefined, fill: undefined,
+      text: { scale: 1, words: page.words || [], links: page.links || [] },
+    });
+  }
+  capture.editable = page.marks;
+  capture.locked = page.locked;
+  capture.turned = page.turned;
+}
+
+// «Riportala qui e chiudi le altre schede di Picantex» (Radu, 29/12/2026): la scheda si ricarica con l'immagine, e solo allora
+// chiede alle altre di chiudersi (vedi closeOthers in document.js). Una volta sola: ricaricandola a mano non si ripete.
+const CLOSE_OTHERS = 'closeOthers';
+const closeRest = sessionStorage.getItem(CLOSE_OTHERS);
+sessionStorage.removeItem(CLOSE_OTHERS);
+let closing = null; // l'immagine che si sta riportando qui chiudendo le altre schede
+
+// La stessa immagine è stata aperta in un'altra scheda: qui non si modifica, e lo si dice. Non torna da sola, nemmeno quando di
+// là si passa ad altro: scorrendo la raccolta, le schede dietro si ricaricherebbero di continuo.
+function openElsewhere(id) {
+  $('#open-panel').hidden = true;
+  fail(t('docOpenElsewhere'));
+  const back = (label, close) => {
+    const go = document.createElement('button');
+    go.className = close ? 'btn' : 'btn accent';
+    go.textContent = t(label);
+    go.addEventListener('click', () => {
+      closing = close ? id : null;
+      if (pageOf(id)) return reopen(id);
+      $('#message').hidden = true; // intanto è stata tolta dalla raccolta
+      return showOpenPanel();
+    });
+    return go;
+  };
+  const choices = document.createElement('div');
+  choices.className = 'choices';
+  choices.append(back('docBringBack', false), back('docBringBackClose', true));
+  $('#message').append(choices);
+  syncControls();
+  updateButtons();
 }
 
 function updateTitle() {
@@ -265,24 +406,25 @@ function showOpenPanel() {
 // Apre un'immagine scelta, trascinata o incollata. Segue lo stesso percorso di una cattura:
 // viene salvata nell'archivio locale e mostrata dall'editor. Se c'è già un lavoro in corso
 // si apre in un'altra scheda, così non va perso nulla.
-async function openImage(blob, name = '') {
+// id: quello della cattura da riscrivere, se il file è già nell'archivio (vedi init)
+async function openImage(blob, name = '', from = undefined, id = crypto.randomUUID()) {
   // Un PNG o un PDF salvato con «Salva modificabile»: si riapre con i segni da cambiare
   const editable = await findEditable(blob).catch(() => null);
-  if (editable) return openEditableFile(blob, name, editable);
-  return openPlain(blob, name);
+  if (editable) return openEditableFile(blob, name, editable, from, id);
+  return openPlain(blob, name, from, id);
 }
 
 // Un'immagine o un PDF come sempre
-async function openPlain(blob, name = '') {
-  if (isPdf(blob, name)) return openPdf(blob, name);
+// from: l'indirizzo, se viene da una scheda di Chrome; 'clipboard:' se è stata incollata
+async function openPlain(blob, name = '', from = undefined, id = crypto.randomUUID()) {
+  if (isPdf(blob, name)) return openPdf(blob, name, { from, id });
   try {
     (await createImageBitmap(blob)).close();
   } catch {
     return toast(t('errorImage'), 6000);
   }
-  const id = crypto.randomUUID();
   await purgeOldCaptures();
-  await saveCapture({ id, created: Date.now(), mode: 'image', title: name, url: '', frames: [{ blob, y: 0 }] });
+  await saveCapture({ id, created: Date.now(), mode: 'image', title: name, url: '', from, frames: [{ blob, y: 0 }] });
   const url = `editor.html?id=${id}`;
   // Nella stessa scheda resta l'eventuale "#document", così il pannello del documento non si chiude
   if (!state.base) return location.replace(url + location.hash);
@@ -303,7 +445,7 @@ async function openFromTab(src, name, tabId) {
     }
   };
   const blob = await fetchFromTab(src, tabId, isImage);
-  if (blob) return openImage(blob, name);
+  if (blob) return openImage(blob, name, src);
   toast(t(isLocalFile(src) ? 'imageLocalHint' : 'imageDownloadFailed', name), 12000);
 }
 
@@ -318,37 +460,47 @@ const unsaved = () => Boolean(state.base) && (pendingEdits()
 
 async function openDocumentPage(page) {
   commitText();
-  if (state.base && page.id === state.meta.docPage && !unsaved()) return; // è già questa
+  if (state.base && page.id === state.meta.docPage && openInCollection()) return undefined; // è già questa
+  // Nella raccolta le modifiche si salvano da sole: si aspetta solo che l'ultima sia scritta
+  await keepMarks();
   if (unsaved()) return askBeforeOpening(page);
   return replaceWithPage(page);
 }
 
-async function replaceWithPage(page) {
+// page: { blob, words, … } dell'originale, e i suoi segni in marks (vedi withMarks in document.js)
+// news: l'avviso di una ripresa finita intanto (vedi refresh in document.js)
+async function replaceWithPage(page, news = null) {
+  if (!(await takeOver(page.id))) { // è rimasta nella scheda dove era aperta
+    closing = null;
+    return;
+  }
+  await keepMarks(); // mentre si aspettava si poteva ancora disegnare
   const id = crypto.randomUUID();
   await purgeOldCaptures();
   await saveCapture({
-    id, created: Date.now(), captured: page.captured ?? page.created, ads: page.ads, mode: 'image', title: page.title || '', url: page.url || '', dpr: page.unit,
+    id, created: Date.now(), captured: page.captured ?? page.created, ads: page.ads, mode: 'image', title: page.title || '', url: page.url || '', from: page.from, locked: page.locked, turned: page.turned, dpr: page.unit,
     frames: [{ blob: page.blob, y: 0 }], text: { scale: 1, words: page.words || [], links: page.links || [] }, docPage: page.id,
+    editable: page.marks || undefined,
+    ...(news && { ...news, ads: page.ads }),
   });
   markInCollection(); // la scelta è già stata fatta: uscendo, Chrome non deve chiedere di nuovo
+  leaving = true;
+  await keepFind();
+  if (closing === page.id) sessionStorage.setItem(CLOSE_OTHERS, '1');
   location.replace(`editor.html?id=${id}#document`);
 }
 
-// Modifiche non al sicuro: rimetterle nella raccolta e aprire (la scelta normale), aprire senza salvarle, o restare
+// L'immagine aperta non è nella raccolta, o le sue ultime modifiche non si sono potute salvare: aggiungerla (o riprovare) e
+// aprire l'altra, che è la scelta normale; aprire senza; o restare
 function askBeforeOpening(page) {
-  // Il pulsante del pannello dice già che cosa farebbe: «Aggiorna la pagina 1» oppure «Aggiungi questa immagine»
-  const inCollection = Boolean(state.meta.docPage) && /\d/.test($('[data-doc="add"] span').textContent);
-  const keep = inCollection ? t('docThenOpen', $('[data-doc="add"] span').textContent) : t('docAddAndOpen');
-  const edited = pendingEdits();
-  toast(t(edited ? 'docUnsavedBeforeOpen' : 'docNotKeptBeforeOpen'), 60000, [
-    {
-      label: keep,
-      run: async () => {
-        hideToast();
-        await addToDocument();
-        if (history.stack[history.index] === collectionSnapshot) replaceWithPage(page); // se non è andata, l'avviso dell'errore resta e la pagina pure
-      },
-    },
+  const keepAndOpen = async () => {
+    hideToast();
+    await addToDocument();
+    if (!unsaved()) replaceWithPage(page); // se non è andata, l'avviso dell'errore resta e la pagina pure
+  };
+  const inside = openInCollection();
+  toast(t(inside || pendingEdits() ? 'docUnsavedBeforeOpen' : 'docNotKeptBeforeOpen'), 60000, [
+    { label: t(inside ? 'docRetry' : 'docAddAndOpen'), run: keepAndOpen },
     { label: t('docOpenDiscard'), run: () => { hideToast(); replaceWithPage(page); } },
     { label: t('docOpenCancel'), run: hideToast },
   ]);
@@ -357,11 +509,11 @@ function askBeforeOpening(page) {
 const isPdf = (file, name = file.name || '') => file.type === 'application/pdf' || /\.pdf$/i.test(name);
 
 // Un PDF si apre nella pagina dei PDF, dove se ne scelgono le pagine. Passa dall'archivio locale come
-// una cattura; newTab: in un'altra scheda anche se l'editor è vuoto.
-async function openPdf(blob, name = '', newTab = false) {
-  const id = crypto.randomUUID();
+// una cattura; newTab: in un'altra scheda anche se l'editor è vuoto. plain: se è un file modificabile, qui si è già chiesto e
+// si vogliono le pagine come sono.
+async function openPdf(blob, name = '', { newTab = false, from, id = crypto.randomUUID() } = {}) {
   await purgeOldCaptures();
-  await saveCapture({ id, created: Date.now(), mode: 'pdf', title: name, url: '', blob });
+  await saveCapture({ id, created: Date.now(), mode: 'pdf', title: name, url: '', from, blob, plain: true });
   const url = `pdf-open.html?id=${id}`;
   if (!state.base && !newTab) return location.replace(url);
   const tab = await chrome.tabs.getCurrent();
@@ -389,7 +541,7 @@ window.addEventListener('drop', (e) => {
   e.preventDefault();
   stage.classList.remove('drop');
   const [file] = e.dataTransfer.files;
-  if (file) openImage(file, file.name);
+  if (file) openImage(file, file.name, draggedFrom(e.dataTransfer));
 });
 
 window.addEventListener('paste', (e) => {
@@ -400,12 +552,19 @@ window.addEventListener('paste', (e) => {
   const item = [...(e.clipboardData?.items || [])].find((entry) => entry.type.startsWith('image/'));
   if (!item) return;
   e.preventDefault();
-  openImage(item.getAsFile());
+  openImage(item.getAsFile(), '', 'clipboard:');
 });
 
 // --- Cronologia (annulla / ripeti) ---
 
 const history = { stack: [], index: -1 };
+
+// Com'è adesso l'immagine, con il testo che si sta scrivendo (un testo nuovo ancora vuoto non conta)
+function snapshotNow() {
+  if (!state.editing) return history.stack[history.index];
+  const objects = state.objects.filter((o) => o !== state.editing || o.type !== 'text' || o.text.trim());
+  return JSON.stringify({ objects, crop: state.crop });
+}
 
 function commit() {
   const snapshot = JSON.stringify({ objects: state.objects, crop: state.crop });
@@ -414,6 +573,7 @@ function commit() {
   history.stack.push(snapshot);
   history.index++;
   updateButtons();
+  refreshFind();
 }
 
 // L'ultimo stato messo al sicuro (salvato, o messo nel documento): se quello attuale è diverso, chiudendo
@@ -425,13 +585,17 @@ let savedSnapshot = null;
 // mette, e la matita, il pulsante e i file di tutta la raccolta devono saperlo (trovato da Pepe, 29/12/2026)
 let collectionSnapshot = null;
 const markInCollection = (snapshot = history.stack[history.index]) => { collectionSnapshot = snapshot; markSaved(snapshot); };
-const pendingEdits = () => state.editing || history.stack[history.index] !== (openInCollection() ? collectionSnapshot : savedSnapshot);
+const pendingEdits = () => (openInCollection() ? snapshotNow() !== collectionSnapshot : state.editing || history.stack[history.index] !== savedSnapshot);
+let reopened = null; // i segni con cui si è riaperto un file modificabile: finché sono quelli, non ci si è lavorato oggi
+let leaving = false; // la scheda sta per aprire un'altra immagine: tutto è già stato deciso
 const markSaved = (snapshot = history.stack[history.index]) => {
   savedSnapshot = snapshot;
   announceEditing();
 };
 window.addEventListener('beforeunload', (e) => {
-  if (state.base && pendingEdits()) e.preventDefault();
+  if (!state.base || leaving || !pendingEdits()) return;
+  keepMarks(); // un testo a metà: intanto si salva
+  e.preventDefault();
 });
 
 function travel(step) {
@@ -440,6 +604,7 @@ function travel(step) {
   if (!snapshot) return;
   history.index += step;
   Object.assign(state, JSON.parse(snapshot), { selected: null, group: [], pendingCrop: null });
+  refreshFind();
   resizeCanvas();
   updateButtons();
 }
@@ -481,6 +646,7 @@ function render(whole) {
     ctx.restore();
   } else drawBands(view);
   placeMarkMore();
+  placeFound();
 }
 
 function drawBands(view) {
@@ -505,6 +671,7 @@ function drawLayers(part) {
   drawScene(ctx, state.base, state.objects, state.editing, part);
   if (state.pendingCrop) drawCropShade(state.pendingCrop);
   if (state.picking) drawPicking(state.picking);
+  drawFound(ctx, state.ratio);
   const framed = state.pendingCrop || (!state.editing && state.selected);
   if (framed) drawFrame(framed);
   if (!state.editing && state.group.length) drawGroupFrame(state.group);
@@ -800,6 +967,7 @@ function deleteSelected() {
 }
 
 function select(obj) {
+  if (obj !== state.selected) lampOff = false;
   state.selected = obj;
   state.group = [];
   if (obj) adoptStyle(obj);
@@ -915,6 +1083,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const p = toImage(e);
   const { tool } = state;
   toolFlyout = false;
+  flyoutAway = lampOff = false;
   syncFlyout();
   if (tool === 'picker') return pickColor(p);
   if (tool === 'eraser' || tool === 'pen') {
@@ -1163,15 +1332,20 @@ textEditor.addEventListener('input', () => {
   state.editing.text = textEditor.value;
   layoutTextEditor();
   requestRender(false);
+  // Nella raccolta si salva anche un testo a metà: chiudendo la scheda non si perde
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(keepMarks, 400);
 });
+let typingTimer = null;
 
 // --- Strumenti e stile ---
 
 // chosen: scelto con un clic sul suo pulsante (non con Esc o tornando dal contagocce)
 function setTool(tool, chosen = false) {
   commitText();
+  if (chosen) flyoutAway = lampOff = false;
   const again = tool === state.tool;
-  if (chosen) toolFlyout = again ? !toolFlyout : true;
+  if (chosen) toolFlyout = true;
   else if (!again) toolFlyout = false;
   if (tool !== 'crop') state.pendingCrop = null;
   // Il contagocce serve per un colore solo: poi si torna allo strumento di prima
@@ -1452,8 +1626,9 @@ function updateButtons() {
   $('[data-action="layer-forward"]').disabled = !layers?.forward;
   $('[data-action="layer-backward"]').disabled = !layers?.backward;
   $('[data-action="layer-back"]').disabled = !layers?.back;
-  // Il pulsante della raccolta e il segno della matita seguono le modifiche (vedi announceEditing in document.js)
+  // Il pannello della raccolta segue l'immagine aperta, e le modifiche si salvano da sole (vedi keepMarks in document.js)
   announceEditing();
+  keepMarks();
 }
 
 // --- Livelli ---
@@ -1505,6 +1680,7 @@ function moveLayer(where) {
 // tenerlo. Tutto sta in questa sezione e in #mark-more / #mark-menu (editor.html, editor.css).
 const markMore = $('#mark-more');
 const markMenu = $('#mark-menu');
+const placeMarkMenu = floatingMenu(markMenu, markMore);
 const markWidth = $('#mark-width-select');
 const markSize = $('#mark-size-select');
 markWidth.innerHTML = widthSelect.innerHTML;
@@ -1536,14 +1712,23 @@ function placeMarkMore() {
   const height = markMore.offsetHeight || 22;
   // Appena fuori dall'angolo in alto a destra; dentro l'immagine se il segno ne tocca il bordo
   markMore.style.left = `${clamp((b.x + b.w - crop.x) / ratio + 4, 0, crop.w / ratio - width)}px`;
-  markMore.style.top = `${clamp((b.y - crop.y) / ratio - height - 4, 0, crop.h / ratio - height)}px`;
+  let top = clamp((b.y - crop.y) / ratio - height - 4, 0, crop.h / ratio - height);
+  // Un gruppo può essere molto più alto della finestra (una parola segnata in tutta la pagina): «⋯» resta dove lo si vede
+  if (state.group.length) {
+    const { left: across, top: shift } = canvas.getBoundingClientRect();
+    const view = stage.getBoundingClientRect();
+    const lowest = view.bottom - shift - height - 8;
+    top = clamp(top, view.top - shift + 8, lowest);
+    // Non sotto la barra della ricerca
+    const bar = findArea();
+    const x = across + parseFloat(markMore.style.left);
+    if (bar && x + width > bar.left && x < bar.right && top + shift + height > bar.top && top + shift < bar.bottom) {
+      top = bar.bottom - shift + 8 <= lowest ? bar.bottom - shift + 8 : bar.top - shift - height - 8;
+    }
+    top = clamp(top, 0, crop.h / ratio - height);
+  }
+  markMore.style.top = `${top}px`;
   if (!markMenu.hidden) placeMarkMenu();
-}
-
-function placeMarkMenu() {
-  const r = markMore.getBoundingClientRect();
-  markMenu.style.left = `${clamp(r.right + 6, 8, window.innerWidth - markMenu.offsetWidth - 8)}px`;
-  markMenu.style.top = `${clamp(r.top, 8, window.innerHeight - markMenu.offsetHeight - 8)}px`;
 }
 
 function openMarkMenu() {
@@ -1557,9 +1742,11 @@ function openMarkMenu() {
   markSize.value = String(state.style.size);
   customColor.value = (state.style[colorSlot(list[0])] || '#e53935').slice(0, 7);
   markMenu.hidden = false;
-  placeMarkMenu();
+  placeMarkMenu(true);
+  retireFlyout();
 }
 
+stage.addEventListener('scroll', () => state.group.length && placeMarkMore(), { passive: true });
 markMore.addEventListener('click', () => (markMenu.hidden ? openMarkMenu() : (markMenu.hidden = true)));
 markMenu.addEventListener('click', (e) => {
   const color = e.target.closest('[data-mark-color]')?.dataset.markColor;
@@ -1579,6 +1766,62 @@ document.addEventListener('pointerdown', (e) => {
   if (!markMenu.hidden && !markMenu.contains(e.target) && e.target !== markMore) markMenu.hidden = true;
 }, true);
 
+// --- Segni sulle parole trovate (vedi find.js) ---
+
+// Porta in vista un riquadro dell'immagine: se è già ben visibile non si muove niente
+function revealBox(box) {
+  const c = canvas.getBoundingClientRect();
+  const view = stage.getBoundingClientRect();
+  const { crop, ratio } = state;
+  let left = c.left + (box.x - crop.x) / ratio;
+  const top = c.top + (box.y - crop.y) / ratio;
+  const [w, h] = [box.w / ratio, box.h / ratio];
+  if (left < view.left + 10 || left + w > view.right - 40) {
+    const before = stage.scrollLeft;
+    stage.scrollLeft += left + w / 2 - (view.left + view.width / 2);
+    left -= stage.scrollLeft - before;
+  }
+  // Né fuori dalla vista né sotto la barra della ricerca, ovunque sia; sopra alla parola serve posto per «⋯»
+  const bar = findArea();
+  const clear = (y) => !bar || left + w + 40 < bar.left || left > bar.right + 6 || y + h + 6 < bar.top || y - 34 > bar.bottom;
+  const good = (y) => y > view.top + 34 && y + h < view.bottom - 40 && clear(y);
+  if (good(top) || (stage.scrollTop === 0 && top > view.top && top + h < view.bottom - 40 && clear(top))) return;
+  // Dove finirebbe davvero la parola: ai capi dell'immagine non si può scorrere oltre
+  const reached = (y) => top - (clamp(stage.scrollTop + top - y, 0, stage.scrollHeight - stage.clientHeight) - stage.scrollTop);
+  const wishes = [view.top + (view.height - h) / 2];
+  if (bar) wishes.push(bar.bottom + 50, bar.top - h - 20);
+  const y = wishes.map(reached).find(good) ?? reached(wishes[0]);
+  stage.scrollTop += top - y;
+  if (!clear(y)) dodgeFind({ top: y, bottom: y + h });
+}
+
+// Il segno per un riquadro, con lo stile in uso. u: i pixel dell'immagine per pixel CSS
+function foundMark(kind, box, u = state.unit) {
+  const line = (state.style.width * u) / 2;
+  const pads = {
+    highlight: () => [u, 0], cover: () => [u, 0], rect: () => [u + line, u + line],
+    ellipse: (b) => [b.w * 0.04 + 2 * u + line, b.h * 0.2 + line],
+  };
+  const [px, py] = pads[kind](box);
+  const x = Math.floor(box.x - px);
+  const y = Math.floor(box.y - py);
+  return { ...createObject(kind, { x, y }), w: Math.ceil(box.x + box.w + px) - x, h: Math.ceil(box.y + box.h + py) - y };
+}
+
+// Un segno per ogni riquadro; all: restano scelti tutti insieme. Un solo Annulla li toglie. batch: messi in tutta la raccolta (vedi
+// coverPage in document.js)
+function markFound(kind, boxes, all, batch = undefined) {
+  const marks = boxes.map((box) => ({ ...foundMark(kind, box), ...(batch && { batch }) }));
+  state.objects.push(...marks);
+  if (all) {
+    setTool('select');
+    selectMany(marks);
+  }
+  commit();
+  requestRender();
+  return marks.length;
+}
+
 // Una copia dei segni scelti, un po' scostata, che diventa la scelta
 function duplicateChosen() {
   const list = chosen();
@@ -1587,6 +1830,7 @@ function duplicateChosen() {
   const copies = list.map((o) => JSON.parse(JSON.stringify(o)));
   for (const copy of copies) {
     moveBy(copy, offset, offset);
+    delete copy.batch; // una copia è un segno a sé: «Annulla tutto» non la toglie
     if (copy.type === 'step') copy.seq = nextStepSeq(state.objects);
     state.objects.push(copy);
   }
@@ -1633,6 +1877,7 @@ function applyCrop() {
     state.crop = { x: pending.x, y: pending.y, w: pending.w, h: pending.h };
   }
   setTool('select');
+  refreshFind();
   resizeCanvas();
   commit();
 }
@@ -1733,7 +1978,7 @@ function readClip(text) {
   }
 }
 
-function rebuildObject(source, scale) {
+function rebuildObject(source, scale, base = state.base) {
   const need = (ok) => {
     if (!ok) throw new Error('clip');
   };
@@ -1774,7 +2019,7 @@ function rebuildObject(source, scale) {
       obj[name] = measure(value, 0.1, MAX_MEASURE);
     } else if (name === 'w' || name === 'h') {
       // Un oggetto non può essere più grande dell'immagine su cui arriva
-      const side = name === 'w' ? state.base.width : state.base.height;
+      const side = name === 'w' ? base.width : base.height;
       obj[name] = Math.min(Math.round(measure(value, 0, MAX_COORDINATE)), side);
     } else {
       obj[name] = coordinate(value);
@@ -1856,7 +2101,7 @@ function placeWords(capture) {
   const dx = rect ? Math.max(0, Math.round(rect.x * dpr)) : 0;
   const dy = rect ? Math.max(0, Math.round(rect.y * dpr)) : 0;
   return words.map((word) => ({
-    t: word.t, s: word.s,
+    t: word.t, s: word.s, ...(word.head && { head: 1 }), // un titolo: vedi lonelyHeading in pdf.js
     x: word.x * scale - dx, y: word.y * scale - dy, w: word.w * scale, h: word.h * scale,
   }));
 }
@@ -1874,24 +2119,25 @@ function placeLinks(capture) {
   }));
 }
 
-const centerOf = (word) => ({ x: word.x + word.w / 2, y: word.y + word.h / 2 });
 // Forza di ciò che separa due parole: riga vuota, a capo, tabulazione, spazio, niente
 const separatorRank = (sep) => (sep.includes('\n\n') ? 4 : sep.includes('\n') ? 3 : sep.includes('\t') ? 2 : sep ? 1 : 0);
 
-// Dice se una parola non si legge più nell'immagine: coperta, sfocata, messa a mosaico, sotto un fumetto
-// o un bollino, o cancellata con la gomma, anche solo in parte. Non va nei PDF e non si copia.
-function hiddenWords() {
-  const { objects } = state;
-  const covers = objects.filter((o) => ['blur', 'pixel', 'cover', 'bubble', 'step'].includes(o.type)).map(boundsOf);
-  const erasers = objects.filter((o) => o.eraser);
-  const touches = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  return (word) => covers.some((box) => touches(word, box))
-    || erasers.some((o) => hitTest(o, centerOf(word), Math.max(word.w, word.h) / 2));
+const hiddenHere = () => hiddenWords(state);
+const lookOfWords = () => lookOf(state);
+
+// Dice se un riquadro ha già attorno (o sopra) un segno di quel tipo
+function marksAround() {
+  const bounds = {};
+  const contains = (a, b) => a.x <= b.x + 1 && a.y <= b.y + 1 && a.x + a.w >= b.x + b.w - 1 && a.y + a.h >= b.y + b.h - 1;
+  return (kind, box) => {
+    bounds[kind] ||= boxesNear(state.objects.filter((o) => o.type === kind).map(boundsOf));
+    return bounds[kind](box).some((one) => contains(one, box));
+  };
 }
 
 // Testo delle parole che cadono nell'area, nell'ordine e con gli a capo che hanno nella pagina
 function textIn(area) {
-  const hidden = hiddenWords();
+  const hidden = hiddenHere();
   let text = '';
   let pending = '';
   for (const word of state.text) {
@@ -1907,7 +2153,7 @@ function textIn(area) {
 // Area che si sta tracciando con lo strumento del testo, con evidenziate le parole che verranno copiate
 function drawPicking(area) {
   const k = state.ratio;
-  const hidden = hiddenWords();
+  const hidden = hiddenHere();
   ctx.save();
   ctx.fillStyle = 'rgba(26, 115, 232, 0.3)';
   for (const word of state.text) {
@@ -1920,26 +2166,8 @@ function drawPicking(area) {
   ctx.restore();
 }
 
-// I link che si vedono ancora nell'immagine ritagliata, con la posizione nell'immagine. Un link toccato da una
-// sfocatura, una copertura, un fumetto, un bollino o la gomma resta fuori, dal PDF e dall'elenco: il suo indirizzo
-// direbbe ciò che si è voluto nascondere.
-function linksToExport() {
-  const { crop } = state;
-  const hidden = hiddenWords();
-  return state.links
-    .filter((link) => inRect(centerOf(link), crop) && !hidden(link))
-    .map((link) => ({ ...link, x: link.x - crop.x, y: link.y - crop.y }));
-}
-
-// Parole della pagina che si leggono ancora nell'immagine ritagliata, con la posizione nell'immagine:
-// vanno nei PDF come testo invisibile, da cercare e copiare (vedi hiddenWords per ciò che resta fuori)
-function wordsToExport() {
-  const { crop } = state;
-  const hidden = hiddenWords();
-  return state.text
-    .filter((word) => inRect(centerOf(word), crop) && !hidden(word))
-    .map((word) => ({ ...word, x: word.x - crop.x, y: word.y - crop.y }));
-}
+const linksToExport = () => visibleLinks(state);
+const wordsToExport = () => visibleWords(state);
 
 async function copyPageText(area) {
   const text = textIn(area);
@@ -1978,30 +2206,37 @@ async function withBusy(message, task) {
 // più leggero (vedi weightNotice in export.js)
 // area: «Solo ciò che vedi» (vedi seenPart): si salva solo quel pezzo, e l'immagine nell'editor non risulta salvata
 // sheet: il foglio scelto ('a4', 'letter', 'legal'), o false per la misura originale
-async function exportImage(sheet = false, weight = pdfWeight(), area = null) {
+async function exportImage(sheet = false, weight = pdfWeight(), area = null, format = formatSelect.value) {
   // «Salva modificabile» (vedi più sotto): solo per l'immagine intera, in PNG alla misura originale o in PDF. Prima
-  // l'avviso, con la password facoltativa; «Annulla» non salva nulla.
-  const format = formatSelect.value;
-  const editableFits = editableActive() && !area && (format === 'pdf' || (format === 'png' && !sheet));
-  const notEditable = editableActive() && !editableFits;
+  // l'avviso, con la password facoltativa; se così il file non può esserlo, prima lo si dice. «Annulla» non salva nulla.
   let editable = null;
-  if (editableFits) {
+  if (editableActive() && !area) {
     if (busy || !state.base) return undefined;
     commitText();
-    editable = await askSaveEditable();
-    if (!editable) return undefined;
+    let comes = editableAs(format, sheet);
+    if (!comes) {
+      const other = sheet ? 'pdf' : 'png';
+      const answer = await askNotEditable(format, sheet, other);
+      if (!answer) return undefined;
+      comes = answer === 'editable';
+      if (comes) format = other;
+    }
+    if (comes) {
+      const answer = await askSaveEditable();
+      if (!answer) return undefined;
+      if (!answer.plain) editable = answer;
+    }
   }
-  if (sheet && formatSelect.value !== 'pdf' && !area) {
+  if (sheet && format !== 'pdf' && !area) {
     if (busy || !state.base) return undefined;
     commitText();
     const snapshot = history.stack[history.index];
-    return saveImageSheets(compose(state), state.unit, state.meta, formatSelect.value, () => {
+    return saveImageSheets(compose(state), state.unit, state.meta, format, () => {
       markSaved(snapshot);
       keptSomewhere = true;
-    }, sheet);
+    }, sheet, wordsToExport());
   }
   return withBusy(t('preparing'), async () => {
-    const format = formatSelect.value;
     const snapshot = history.stack[history.index];
     let image = compose(state);
     let words = format === 'pdf' ? wordsToExport() : undefined;
@@ -2022,8 +2257,9 @@ async function exportImage(sheet = false, weight = pdfWeight(), area = null) {
     const stamped = verify && stampOn;
     if (stamped) ({ canvas: image, words } = addStamp(image, state.meta, state.unit, words));
     // Il file modificabile porta l'originale intero (non ritagliato: il ritaglio si può ancora cambiare) e i segni
+    // batch serve solo per «Annulla» nella ricerca: nel file legherebbe fra loro quelli coperti insieme
     const block = editable && await packEditable({
-      base: state.base, unit: state.unit, crop: state.crop, objects: state.objects, text: state.text, links: state.links, meta: state.meta,
+      base: state.base, unit: state.unit, crop: state.crop, objects: state.objects.map(({ batch, ...one }) => one), text: state.text, links: state.links, meta: state.meta,
     }, editable.password);
     const make = async (options) => {
       const made = await encode(image, format, state.unit, words, stamped ? pdfInfo(state.meta) : undefined,
@@ -2039,9 +2275,8 @@ async function exportImage(sheet = false, weight = pdfWeight(), area = null) {
     // «-modificabile» nel nome: si capisce a colpo d'occhio quali file portano l'originale
     if (block) fileName = fileName.replace(/(\.\w+)$/, `-${t('editableSuffix')}$1`);
     const name = await download(blob, fileName);
-    const notice = name && format === 'pdf' && weightNotice(blob.size, weight, shrunk, (next) => exportImage(sheet, next));
+    const notice = name && format === 'pdf' && weightNotice(blob.size, weight, shrunk, (next) => exportImage(sheet, next, area, format));
     if (notice) toast(`${t('saved')} · ${fileSize(blob.size)} · ${notice.note}`, notice.action ? 30000 : 12000, notice.action);
-    else if (name && notEditable) toast(`${t('saved')} · ${fileSize(blob.size)} · ${t('editableNotHere')}`, 10000);
     else toast(name ? `${t('saved')} · ${fileSize(blob.size)}` : t('saveCancelled'));
     // Un pezzo salvato non mette al sicuro l'immagine intera: le modifiche restano da salvare
     if (name && !area) markSaved(snapshot);
@@ -2073,6 +2308,7 @@ $('#save-size').addEventListener('click', (e) => {
   const size = e.target.closest('[data-size]')?.dataset.size;
   if (!size) return;
   setPageLayout(size);
+  showEditable();
   drawSaveMenu();
   nudgeSaveItems();
 });
@@ -2101,6 +2337,7 @@ function drawSaveMenu() {
   // Il formato scelto accanto decide se esce un PDF o delle immagini (una per immagine della raccolta, o una per
   // foglio A4 se nel pannello la misura delle pagine è A4). Le parole: «cattura» è quello che si è catturato,
   // «parte» un suo pezzo quando è troppo lunga, «immagine» ogni elemento della raccolta, «pagina» solo A4 e PDF.
+  showEditable(); // la misura può essere cambiata in un'altra scheda
   const format = formatSelect.value;
   const pdf = format === 'pdf';
   const name = formatSelect.selectedOptions[0].textContent;
@@ -2132,6 +2369,13 @@ function drawSaveMenu() {
     items.push({ save: 'document', icon: 'collection', label: count === 1 ? t('saveWholeCollectionOne') : t('saveWholeCollection', count), result: several(count) });
   }
   if (count) items.push({ save: 'choose', icon: 'choose', label: t('saveChooseImages'), result: '' });
+  // Con «Salva modificabile» acceso, anche se il file lo sarà: prima del clic, e non dopo (Radu, 30/12/2026)
+  if (editableActive()) {
+    for (const item of items) {
+      const note = t(item.save === 'image' && editableFits() ? 'resultEditable' : 'resultNotEditable');
+      item.result = item.result ? `${item.result}\n${note}` : note;
+    }
+  }
   $('#save-items').replaceChildren(...items.map((item) => outputButton(item, 'save')));
   for (const button of document.querySelectorAll('#save-size [data-size]')) {
     button.setAttribute('aria-pressed', String(button.dataset.size === pageLayout()));
@@ -2207,18 +2451,27 @@ $('#save-menu').addEventListener('click', (e) => {
 // della verifica, che farebbe pensare a una cosa per verificare il file). Accendendolo, un avviso dice che cosa finisce nel file e
 // chiede per quanto: solo questa cattura (questa scheda, finché resta su questa immagine) o fino alla chiusura di Chrome
 // (chrome.storage.session, che Chrome svuota quando si chiude). A ogni salvataggio di nuovo l'avviso, con la password
-// facoltativa e «Non mostrare più» (chrome.storage.local). La password non si conserva da nessuna parte.
+// facoltativa (vedi askSaveEditable). La password non si conserva da nessuna parte.
 let editableHere = false;
 let editableSession = false;
 const editableButton = $('[data-action="editable-toggle"]');
 const editableActive = () => editableHere || editableSession;
+// Il file esce davvero modificabile: in PDF, o in PNG alla misura originale
+const editableAs = (format, sheet) => format === 'pdf' || (format === 'png' && !sheet);
+const editableFits = () => editableAs(formatSelect.value, sheetLayout());
 
-// L'interruttore e la matitina su Salva dicono se il prossimo file porta l'originale
+// L'interruttore e la matitina su Salva dicono se il prossimo file porta l'originale: azzurro vivo solo se è acceso e il file esce
+// davvero modificabile, se no azzurro spento (Radu, 29/12/2026)
 function showEditable() {
+  const comes = editableActive() && editableFits();
   editableButton.classList.toggle('active', editableActive());
+  editableButton.classList.toggle('idle', editableActive() && !comes);
   editableButton.setAttribute('aria-pressed', String(editableActive()));
-  $('#topbar [data-action="save"]').classList.toggle('editable', editableActive());
+  editableButton.title = t(editableActive() && !comes ? 'editableIdle' : 'editableButton');
+  $('#topbar [data-action="save"]').classList.toggle('editable', comes);
 }
+// Fino alla 1.13 «Non mostrare più» restava per sempre, e con l'avviso spariva la password: quella scelta si dimentica
+chrome.storage.local.remove('editableNoWarn').catch(() => {});
 chrome.storage.session.get('editableSession').then(({ editableSession: on }) => {
   editableSession = on === true;
   showEditable();
@@ -2248,25 +2501,22 @@ async function toggleEditable() {
   return showEditable();
 }
 
-// Una domanda nella finestra #ask. parts: i pezzi sotto il titolo; buttons: [{ label, value, accent }]; start: un pezzo
-// all'inizio della riga dei pulsanti. check(value) può trattenere la finestra restituendo false (una password che non
-// torna). Restituisce il valore del pulsante premuto, null con Esc.
-function askDialog({ title, parts, buttons, start = null, check = () => true }) {
+// Una domanda nella finestra #ask. parts: i pezzi sotto il titolo; buttons: [{ label, value, accent }]. check(value) può
+// trattenere la finestra restituendo false (una password che non torna). Restituisce il valore del pulsante premuto, null con Esc.
+// Invio nel campo di una password vale come il pulsante acceso.
+function askDialog({ title, parts, buttons, check = () => true }) {
   const dialog = $('#ask');
   const heading = document.createElement('h2');
   heading.textContent = title;
   const row = document.createElement('div');
   row.className = 'buttons';
-  if (start) {
-    start.classList.add('left');
-    row.append(start);
-  }
   dialog.replaceChildren(heading, ...parts, row);
   return new Promise((resolve) => {
     for (const { label, value, accent } of buttons) {
       const button = document.createElement('button');
       button.className = accent ? 'btn accent' : 'btn';
       button.textContent = label;
+      button.dataset.value = value ?? '';
       button.addEventListener('click', async () => {
         if (!(await check(value))) return;
         dialog.close();
@@ -2274,7 +2524,12 @@ function askDialog({ title, parts, buttons, start = null, check = () => true }) 
       });
       row.append(button);
     }
-    dialog.addEventListener('cancel', () => resolve(null), { once: true });
+    dialog.oncancel = () => resolve(null);
+    dialog.onkeydown = (event) => {
+      if (event.key !== 'Enter' || event.target.type !== 'password') return;
+      event.preventDefault();
+      row.querySelector('.accent').click();
+    };
     dialog.showModal();
   });
 }
@@ -2313,30 +2568,37 @@ async function askEnableEditable() {
   return session.input.checked ? 'session' : 'capture';
 }
 
-// Prima di ogni salvataggio modificabile: { password } (vuota se non c'è), oppure null se si annulla. Con «Non mostrare
-// più» scelto una volta, l'avviso non torna e il file si salva senza password.
+// Il file modificabile porterebbe con sé qualcosa che nell'immagine non si vede: sotto coperture, sfocature, pixel e gomma, o
+// fuori dal ritaglio. Un fumetto o un bollino contano solo se sotto c'è una parola (Brace, 30/12/2026): se no l'avviso uscirebbe
+// a ogni bollino. In un'immagine senza testo conosciuto (una foto, un file aperto dal computer) non lo si può sapere.
+const HIDING = ['cover', 'blur', 'pixel'];
+const hidesParts = () => cropped() || state.objects.some((obj) => HIDING.includes(obj.type) || obj.eraser) || wordUnderNote(state);
+
+// Prima di ogni salvataggio modificabile: { password } (vuota se non c'è), { plain: true } per salvarlo non modificabile, oppure
+// null se si annulla. Se qualcosa è nascosto si chiede sempre, e la scelta proposta è «Non modificabile» (Radu, 29/12/2026). Se no
+// c'è «Non mostrare più», che vale fino alla chiusura di Chrome e solo senza password: quella va scritta ogni volta.
 async function askSaveEditable() {
-  const { editableNoWarn } = await chrome.storage.local.get('editableNoWarn').catch(() => ({}));
-  if (editableNoWarn === true) return { password: '' };
-  const protect = choiceLine('checkbox', t('editablePassword'));
+  const hides = hidesParts();
+  const { editableNoWarn } = await chrome.storage.session.get('editableNoWarn').catch(() => ({}));
+  if (editableNoWarn === true && !hides && !state.meta.locked) return { password: '' };
+  // Un file riaperto con la sua password: la si propone di nuovo, se no uscirebbe senza
+  const protect = choiceLine('checkbox', t('editablePassword'), { checked: state.meta.locked === true });
   const box = document.createElement('div');
   box.className = 'passwords';
-  box.hidden = true;
   const first = passwordField(t('editablePasswordField'));
   const again = passwordField(t('editablePasswordAgain'));
   const error = paragraph('', 'error');
-  box.append(first, again, paragraph(t('editablePasswordLost'), 'note'), error);
-  protect.input.addEventListener('change', () => {
-    box.hidden = !protect.input.checked;
-    error.textContent = '';
-    if (protect.input.checked) first.focus();
-  });
+  box.append(paragraph(t('editablePasswordWhat'), 'note'), first, again, paragraph(t('editablePasswordLost'), 'note'), error);
   const noMore = choiceLine('checkbox', t('editableNoMore'));
-  const answer = await askDialog({
+  const asking = askDialog({
     title: t('editableAskTitle'),
-    parts: [paragraph(t('editableWarning')), protect.line, box, paragraph(t('editableWeight'), 'note')],
-    start: noMore.line,
-    buttons: [{ label: t('editableCancel'), value: null }, { label: t('editableSave'), value: 'save', accent: true }],
+    parts: [paragraph(t(hides ? 'editableHides' : 'editableWarning')), protect.line, box, paragraph(t('editableWeight'), 'note'), ...(hides ? [] : [noMore.line])],
+    buttons: [
+      { label: t('editableCancel'), value: null },
+      ...(hides
+        ? [{ label: t('editableYes'), value: 'save' }, { label: t('editableNo'), value: 'plain', accent: true }]
+        : [{ label: t('editableSave'), value: 'save', accent: true }]),
+    ],
     check: (value) => {
       if (value !== 'save' || !protect.input.checked) return true;
       if (!first.value) error.textContent = t('editablePasswordEmpty');
@@ -2345,49 +2607,114 @@ async function askSaveEditable() {
       return false;
     },
   });
+  // Con la password la scelta proposta è «Modificabile», e l'altra dice che la password non ci sarà
+  const showProtect = () => {
+    const on = protect.input.checked;
+    box.hidden = !on;
+    error.textContent = '';
+    noMore.line.hidden = on;
+    if (on) noMore.input.checked = false;
+    const plain = $('#ask [data-value="plain"]');
+    if (!plain) return;
+    plain.textContent = t(on ? 'editableNoPlain' : 'editableNo');
+    plain.classList.toggle('accent', !on);
+    $('#ask [data-value="save"]').classList.toggle('accent', on);
+  };
+  protect.input.addEventListener('change', () => {
+    showProtect();
+    if (protect.input.checked) first.focus();
+  });
+  showProtect();
+  const answer = await asking;
+  if (answer === 'plain') return { plain: true };
   if (answer !== 'save') return null;
-  if (noMore.input.checked) await chrome.storage.local.set({ editableNoWarn: true }).catch(() => {});
+  if (noMore.input.checked) await chrome.storage.session.set({ editableNoWarn: true }).catch(() => {});
   return { password: protect.input.checked ? first.value : '' };
 }
 
-// Un file modificabile da riaprire: con la password, se ce l'ha; senza, si apre come un'immagine qualsiasi
-async function openEditableFile(blob, name, found) {
+// Con «Salva modificabile» acceso, un'immagine che così non può esserlo (un JPEG, un PNG in fogli): lo si dice prima di salvare, e
+// si propone il formato che lo può; se qualcosa è nascosto, si propone invece di salvarla com'è: il file modificabile lo porterebbe
+// con sé (vedi hidesParts). 'plain' per salvarla com'è, 'editable' per quel formato, null se si annulla
+function askNotEditable(format, sheet, other) {
+  const name = format.toUpperCase();
+  const hides = hidesParts();
+  return askDialog({
+    title: t('editableNotTitle'),
+    parts: [paragraph(format === 'jpeg' ? t('editableNotJpeg') : t('editableNotSheets', name, SHEET_NAMES[sheet]))],
+    buttons: [
+      { label: t('editableCancel'), value: null },
+      { label: t('editableSaveAs', name), value: 'plain', accent: hides },
+      { label: t('editableSaveAsEditable', other.toUpperCase()), value: 'editable', accent: !hides },
+    ],
+  });
+}
+
+// --- L'immagine aperta nella raccolta (vedi addToDocument in document.js) ---
+
+// Senza segni né ritaglio l'immagine è già l'originale: non c'è altro da tenere
+const cropped = ({ crop, base } = state) => crop.x !== 0 || crop.y !== 0 || crop.w !== base.width || crop.h !== base.height;
+const hasMarks = () => Boolean(state.base) && (state.objects.length > 0 || cropped());
+
+// L'originale, per metterlo nella raccolta: i segni vanno a parte
+async function originalImage() {
+  const { base, unit, text, links, meta } = state;
+  return {
+    blob: await encode(base, 'png'), width: base.width, height: base.height, unit, words: text, links,
+    title: meta.title, url: meta.url, from: meta.from, captured: meta.captured, ads: meta.ads, locked: meta.locked, turned: meta.turned,
+  };
+}
+
+// Un file modificabile da riaprire: con la password, se ce l'ha. Dà ciò che c'è dentro; null se lo si vuole (o si può) aprire
+// solo come un'immagine qualsiasi; false se si annulla, anche con Esc: allora il file non si apre. La finestra dice quale file è: se ne possono aggiungere diversi insieme
+async function unlockEditable(name, found) {
+  if (!found.header.encrypted) return openEditable(found).catch(() => null);
   let opened = null;
-  if (found.header.encrypted) {
-    const field = passwordField(t('editablePasswordField'));
-    const error = paragraph('', 'error');
-    const answer = await askDialog({
-      title: t('editableLockedTitle'),
-      parts: [paragraph(t('editableLocked')), field, error],
-      buttons: [{ label: t('editableOpenPlain'), value: 'plain' }, { label: t('editableOpen'), value: 'open', accent: true }],
-      check: async (value) => {
-        if (value !== 'open') return true;
-        try {
-          opened = await openEditable(found, field.value);
-          return true;
-        } catch {
-          error.textContent = t('editableWrongPassword');
-          field.select();
-          return false;
-        }
-      },
-    });
-    if (answer !== 'open') return openPlain(blob, name);
-  } else {
-    opened = await openEditable(found).catch(() => null);
-    if (!opened) return openPlain(blob, name);
-  }
-  const { description: d, original } = opened;
+  const field = passwordField(t('editablePasswordField'));
+  const error = paragraph('', 'error');
+  const answer = await askDialog({
+    title: t('editableLockedTitle'),
+    parts: [...(name ? [paragraph(name, 'file')] : []), paragraph(t('editableLocked')), field, error],
+    buttons: [{ label: t('editableCancel'), value: null }, { label: t('editableOpenPlain'), value: 'plain' }, { label: t('editableOpen'), value: 'open', accent: true }],
+    check: async (value) => {
+      if (value !== 'open') return true;
+      try {
+        opened = await openEditable(found, field.value);
+        return true;
+      } catch {
+        error.textContent = t('editableWrongPassword');
+        field.select();
+        return false;
+      }
+    },
+  });
+  return answer === null ? false : opened;
+}
+
+// Ciò che un file modificabile dice della sua immagine. Il file può venire da chiunque: passa solo ciò che ha la forma giusta.
+// locked: aveva una password (vedi askSaveEditable)
+function editableDetails(d, name, found) {
   const meta = d.meta || {};
-  const words = Array.isArray(d.text) ? d.text.filter((w) => w && typeof w.t === 'string' && [w.x, w.y, w.w, w.h].every(Number.isFinite)).slice(0, 50000) : [];
-  const id = crypto.randomUUID();
+  const placed = (list, most) => (Array.isArray(list) ? list.filter((one) => one && [one.x, one.y, one.w, one.h].every(Number.isFinite)).slice(0, most) : []);
+  return {
+    captured: Number.isFinite(meta.captured) ? meta.captured : undefined, ads: Number.isFinite(meta.ads) ? meta.ads : undefined,
+    title: typeof meta.title === 'string' && meta.title ? meta.title : name, url: typeof meta.url === 'string' ? meta.url : '',
+    unit: Number.isFinite(d.unit) && d.unit > 0 ? d.unit : 1,
+    words: placed(d.text, 50000).filter((word) => typeof word.t === 'string'),
+    links: placed(d.links, 5000).filter((link) => typeof link.href === 'string'),
+    locked: Boolean(found.header.encrypted), turned: meta.turned === true || undefined,
+  };
+}
+
+async function openEditableFile(blob, name, found, from, id) {
+  const opened = await unlockEditable(name, found);
+  if (opened === false) return leaveClosed(id);
+  if (!opened) return openPlain(blob, name, from, id);
+  const { description: d, original } = opened;
+  const { unit, words, links, ...rest } = editableDetails(d, name, found);
   await purgeOldCaptures();
   await saveCapture({
-    id, created: Date.now(), captured: Number.isFinite(meta.captured) ? meta.captured : undefined,
-    ads: Number.isFinite(meta.ads) ? meta.ads : undefined, mode: 'image',
-    title: typeof meta.title === 'string' && meta.title ? meta.title : name, url: typeof meta.url === 'string' ? meta.url : '',
-    dpr: Number.isFinite(d.unit) && d.unit > 0 ? d.unit : 1, frames: [{ blob: original, y: 0 }],
-    text: { scale: 1, words, links: Array.isArray(d.links) ? d.links.slice(0, 5000) : [] }, editable: { objects: d.objects, crop: d.crop },
+    ...rest, id, created: Date.now(), mode: 'image', from, dpr: unit, frames: [{ blob: original, y: 0 }],
+    text: { scale: 1, words, links }, editable: { objects: d.objects, crop: d.crop },
   });
   const url = `editor.html?id=${id}`;
   if (!state.base) return location.replace(url + location.hash);
@@ -2395,27 +2722,62 @@ async function openEditableFile(blob, name, found) {
   return chrome.tabs.create({ url, index: tab.index + 1, openerTabId: tab.id });
 }
 
+// Annullata la password, l'editor resta com'era, e se ne va subito la copia di passaggio arrivata dalla pagina dei PDF (vedi init)
+async function leaveClosed(id) {
+  const params = new URLSearchParams(location.search);
+  if (params.has('src')) hideToast(); // «Riprendo l'immagine…» (vedi openFromTab)
+  if (!params.has('file')) return;
+  await deleteCapture(id);
+  window.history.replaceState(null, '', location.pathname);
+}
+
+// Lo stesso per un file aggiunto alla raccolta (vedi addFiles in document.js): una funzione che dà { image, page, marks }, con i
+// segni ancora da cambiare; null se non è un file modificabile, o se lo si vuole solo come immagine; false se si annulla. L'immagine si disegna solo
+// quando tocca a lei: molte catture lunghe insieme riempirebbero la memoria
+async function editablePage(file, from) {
+  const found = await findEditable(file).catch(() => null);
+  const opened = found && await unlockEditable(file.name, found);
+  return opened && (() => drawEditable(file, from, found, opened));
+}
+
+// null se l'originale non si lascia aprire
+async function drawEditable(file, from, found, opened) {
+  const bitmap = await createImageBitmap(opened.original).catch(() => null);
+  if (!bitmap) return null;
+  const image = document.createElement('canvas');
+  image.width = bitmap.width;
+  image.height = bitmap.height;
+  image.getContext('2d').drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const { captured = Date.now(), ...rest } = editableDetails(opened.description, file.name, found);
+  const marks = cleanMarks(opened.description, image);
+  return {
+    image, marks,
+    page: { ...rest, captured, from, blob: opened.original, width: image.width, height: image.height },
+  };
+}
+
 // I segni e il ritaglio di un file modificabile. Il file può venire da chiunque: ogni segno si ricostruisce un campo
 // alla volta, come uno incollato (vedi rebuildObject), e quello che non torna resta fuori.
-function restoreEditable({ objects, crop }) {
+function cleanMarks({ objects, crop }, base) {
   const list = [];
   for (const source of Array.isArray(objects) ? objects.slice(0, 5000) : []) {
     try {
-      const obj = rebuildObject(source, 1);
+      const obj = rebuildObject(source, 1, base);
       if (obj.type === 'step' && Number.isFinite(source.seq)) obj.seq = source.seq;
+      if (typeof source.batch === 'string' && source.batch.length <= 40) obj.batch = source.batch; // vedi coverPage in document.js
       if (obj.type === 'bubble') fitBubble(obj);
       list.push(obj);
     } catch {
       // un segno che non si riconosce si lascia fuori
     }
   }
-  state.objects = list;
-  const { width, height } = state.base;
-  if (crop && [crop.x, crop.y, crop.w, crop.h].every(Number.isFinite) && crop.w >= 1 && crop.h >= 1
-    && crop.x >= 0 && crop.y >= 0 && crop.x + crop.w <= width && crop.y + crop.h <= height) {
-    state.crop = { x: crop.x, y: crop.y, w: crop.w, h: crop.h };
-  }
+  const { width, height } = base;
+  const fits = crop && [crop.x, crop.y, crop.w, crop.h].every(Number.isFinite) && crop.w >= 1 && crop.h >= 1
+    && crop.x >= 0 && crop.y >= 0 && crop.x + crop.w <= width && crop.y + crop.h <= height;
+  return { objects: list, crop: fits ? { x: crop.x, y: crop.y, w: crop.w, h: crop.h } : { x: 0, y: 0, w: width, h: height } };
 }
+const restoreEditable = (editable) => Object.assign(state, cleanMarks(editable, state.base));
 
 // --- Strumenti di verifica (vedi verify.js) ---
 // Si accendono dalla tendina dello scudo, accanto a «Salva»: dopo ogni salvataggio, nella stessa
@@ -2501,6 +2863,7 @@ function showFormat() {
   $('#pdf-links').checked = linksOn();
   $('#pdf-link-list').checked = linkListOn();
   $('#format-menu .pdf-options').classList.toggle('off', format !== 'pdf');
+  showEditable();
 }
 
 $('#format-menu').addEventListener('click', (e) => {
@@ -2538,6 +2901,14 @@ const WIDTH_TYPES = ['rect', 'ellipse', 'line', 'arrow', 'pen', 'blur', 'pixel',
 const OPTION_TOOLS = [...WIDTH_TYPES, ...TEXT_TYPES, 'step'];
 const WIDTH_LABELS = { blur: 'propsStrength', pixel: 'propsStrength', eraser: 'propsSize' };
 let toolFlyout = false; // la tendina dello strumento in uso è aperta
+// Aperti i «⋯», la tendina si ritira: avrebbe le stesse opzioni (Radu, 28/12/2026). Torna con un clic sull'immagine o su
+// uno strumento (vedi pressTool), non da sola: né cambiando colore dal riquadro né chiudendolo
+let flyoutAway = false;
+function retireFlyout() {
+  flyoutAway = true;
+  toolFlyout = false;
+  syncFlyout();
+}
 
 for (const tool of OPTION_TOOLS) $(`#toolbar [data-tool="${tool}"]`).classList.add('has-options');
 
@@ -2548,6 +2919,7 @@ const toolOf = (obj) => (obj.type === 'stroke' ? (obj.eraser ? 'eraser' : 'pen')
 function flyoutTool() {
   const { editing, selected, tool } = state;
   if (editing) return toolOf(editing);
+  if (flyoutAway) return null;
   if (selected && tool === 'select') return toolOf(selected);
   // Il testo appena scritto, con il suo strumento ancora in mano: scegliendone la grandezza il campo
   // perde il fuoco e la scrittura si chiude, ma la tendina deve restare
@@ -2555,7 +2927,34 @@ function flyoutTool() {
   return toolFlyout ? tool : null;
 }
 
+// Il segno scelto con la freccia accende il pulsante del suo strumento, più leggero di quello in uso (Radu, 28/12/2026)
+let lampOff = false; // spento con un clic: il segno resta scelto
+const lampTool = () => (state.tool === 'select' && state.selected && !lampOff ? toolOf(state.selected) : null);
+
+// I pulsanti degli strumenti sono interruttori: se la tendina si vede il clic chiude tutto e torna la freccia, se non si
+// vede la apre. Il campo di un testo si chiude già premendo, e la tendina con lui: vale quella che si vedeva prima
+let pressed = null;
+$('#toolbar').addEventListener('pointerdown', () => { pressed = toolOptions.hidden ? null : flyoutTool(); }, true);
+
+function pressTool(tool, byPointer) {
+  if (tool === 'select' || tool === 'picker') return setTool(tool, true);
+  const shown = byPointer ? pressed : toolOptions.hidden ? null : flyoutTool();
+  const inHand = tool === state.tool;
+  const lit = inHand || tool === lampTool();
+  if (lit && (shown === tool || !OPTION_TOOLS.includes(tool))) {
+    setTool('select');
+    lampOff = true;
+    return retireFlyout();
+  }
+  if (inHand || !lit) return setTool(tool, true);
+  // Acceso dal segno, con la tendina ritirata dai «⋯»: torna la tendina, la freccia resta
+  flyoutAway = false;
+  return syncFlyout();
+}
+
 function syncFlyout() {
+  const lamp = lampTool();
+  for (const button of document.querySelectorAll('#toolbar [data-tool]')) button.classList.toggle('lit', button.dataset.tool === lamp);
   // Il cerchio dei colori mostra il colore di ciò che si disegna ora
   $('#color-button .dot').style.background = state.style[colorSlot(state.editing || state.selected)];
   const tool = flyoutTool();
@@ -2579,7 +2978,7 @@ function syncFlyout() {
 function printImage() {
   if (!state.base) return;
   commitText();
-  printImages([{ canvas: compose(state), pixelsPerPoint: state.unit / POINTS_PER_CSS_PIXEL }]);
+  printImages([{ canvas: compose(state), pixelsPerPoint: state.unit / POINTS_PER_CSS_PIXEL, words: wordsToExport() }]);
 }
 
 // «Stampa» come «Salva» (Radu, 2/12): con la raccolta vuota stampa l'immagine aperta; con delle immagini nella
@@ -2620,11 +3019,18 @@ $('#print-menu').addEventListener('click', (e) => {
 });
 
 // Dopo «Aggiungi questa immagine» l'immagine aperta è quella della raccolta: il legame resta anche riaprendo la scheda
+// Il nome dell'immagine aperta: quello che ha nella raccolta o, fuori, quello della cattura
+const openId = () => state.meta.docPage || new URLSearchParams(location.search).get('id') || 'open';
+
 async function linkPage(pageId) {
+  renamedFind(openId(), pageId);
+  holdPage(pageId);
   state.meta.docPage = pageId;
   const id = new URLSearchParams(location.search).get('id');
   const capture = id && await loadCapture(id);
   if (capture) await saveCapture({ ...capture, docPage: pageId });
+  // Una cattura fermata nella prima tappa, messa nella raccolta: è la sua prima parte, e si può continuare anche da lì
+  if (stoppedHere) await markAsPart(pageId, stoppedHere.group, hasMarks() ? undefined : stoppedHere.span);
 }
 
 // Oltre questa misura molti programmi rifiutano un'immagine incollata (Google Docs sopra circa 25 milioni di pixel):
@@ -2663,11 +3069,16 @@ let toastTimer;
 // dal punto in cui la cattura si era fermata. La pagina dev'essere ancora aperta, la stessa.
 async function resumeCapture(resume) {
   hideToast();
-  if (!state.meta.docPage) {
+  // Dalla striscia della raccolta si può riprendere anche mentre è aperta un'altra immagine: quella non c'entra
+  const here = state.base && stoppedHere?.group === resume.group;
+  if (here && !state.meta.docPage) {
     await addToDocument();
+    if (!state.meta.docPage) return; // annullato, o non riuscito
     toggleDocument(true, false);
   }
-  const ok = await chrome.runtime.sendMessage({ type: 'resume-capture', ...resume }).catch(() => false);
+  // È la prima parte della cattura che continua; se è intera e senza segni, la ripresa ne sistema l'ultima riga
+  if (here) await markAsPart(state.meta.docPage, resume.group, hasMarks() ? undefined : stoppedHere.span);
+  const ok = await chrome.runtime.sendMessage({ ...resume, type: 'resume-capture' }).catch(() => false);
   if (!ok) toast(t('resumeGone'), 8000);
 }
 
@@ -2722,16 +3133,14 @@ async function batchArrived(run, added) {
   toast(`${text} ${had}`, 120000, { label: t('keepOnlyNew'), run: () => askKeepOnly(count, null, before) });
 }
 
-// Togliere le pagine di prima è definitivo: prima si chiede conferma, nello stesso avviso.
+// Prima di togliere le pagine di prima si chiede conferma, nello stesso avviso; vanno nel cestino.
 // ids: le pagine nuove da tenere (cattura a tappe); old: oppure le pagine di prima da togliere (più schede)
 function askKeepOnly(before, ids, old) {
   toast(before === 1 ? t('keepOnlyAskOne') : t('keepOnlyAsk', String(before)), 60000, [
     { label: t('keepOnlyYes'), run: async () => {
       hideToast();
       try {
-        if (old) await removeOldPages(old);
-        else await keepOnlyNew(ids);
-        toast(t('keptOnlyNew'), 5000);
+        await keepOnlyNew(ids, old);
       } catch (error) {
         toast(t('errorFailed', error.message), 8000);
       }
@@ -2775,11 +3184,16 @@ const actions = {
   print,
   'verify-menu': () => toggleDropdown($('#verify-menu'), $('[data-action="verify-menu"]')),
   'open-menu': toggleOpenMenu,
+  find: () => (findIsOpen() ? closeFind() : (commitText(), openFind())),
   colors: () => toggleDropdown($('#color-pop'), $('#color-button'), 'side'),
   'verify-file': async () => {
     closeDropdown();
     const tab = await chrome.tabs.getCurrent();
     chrome.tabs.create({ url: 'verify-file.html', index: tab.index + 1, openerTabId: tab.id });
+  },
+  ghost: async () => {
+    const tab = await chrome.tabs.getCurrent();
+    chrome.tabs.create({ url: 'ghost.html', index: tab.index + 1, openerTabId: tab.id });
   },
   'doc-toggle': () => toggleDocument(),
   'editable-toggle': toggleEditable,
@@ -2809,7 +3223,7 @@ document.addEventListener('click', (e) => {
   const button = e.target.closest('button');
   if (!button || button.disabled) return;
   const { action, tool, color, toggle } = button.dataset;
-  if (tool) setTool(tool, true);
+  if (tool) pressTool(tool, e.detail > 0);
   else if (color) setColor(color);
   else if (toggle) setFont({ [toggle]: !state.style[toggle] });
   else if (action) actions[action]();
@@ -2877,6 +3291,15 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (key === 'escape' && dropdown) return closeDropdown();
+  // Ctrl+F cerca nel testo della cattura: la ricerca di Chrome vedrebbe solo i pulsanti dell'editor
+  if (mod && key === 'f' && !e.shiftKey) {
+    e.preventDefault();
+    commitText();
+    openFind();
+    return;
+  }
+  // Un segno scelto o un ritaglio in corso vengono prima: il primo Esc è per loro
+  if (key === 'escape' && (e.target.id === 'find-input' || (!chosen().length && !state.pendingCrop && !state.editing)) && escapeFind()) return;
   if (e.target === textEditor) {
     // Esc o Ctrl+Invio confermano il testo; tutti gli altri tasti servono per scrivere
     if (key === 'escape' || (key === 'enter' && mod)) commitText();

@@ -32,6 +32,9 @@
   "popupFull": {
     "message": "Página completa"
   },
+  "popupFullTitle": {
+    "message": "Toda la página, aunque sea muy larga. También podrás guardarla en hojas A4, Letter o Legal"
+  },
   "popupPanels": {
     "message": "Desplazar secciones internas"
   },
@@ -58,6 +61,21 @@
   },
   "noteStopped": {
     "message": "Captura detenida: aquí está la parte capturada hasta ese momento."
+  },
+  "noteWindowRestarted": {
+    "message": "La ventana cambió de tamaño durante la captura: Picantex la repitió desde el principio, con el tamaño nuevo. No falta nada."
+  },
+  "notePartsLeft": {
+    "message": "En la colección quedan también partes capturadas antes del cambio: si no las necesitas, quítalas."
+  },
+  "windowRestarting": {
+    "message": "La ventana cambió de tamaño: Picantex vuelve a empezar la captura desde el principio."
+  },
+  "noteWindowStopped": {
+    "message": "La ventana cambió de tamaño y la captura se detuvo aquí, para no perder líneas. Si estaba a pantalla completa, vuelve a ponerla a pantalla completa y pulsa «Continuar desde aquí». Si no, repite la captura desde el principio."
+  },
+  "noteWindowRedo": {
+    "message": "La ventana cambió de tamaño y la captura se detuvo aquí, para no perder líneas. Para tenerla entera, repítela sin cambiar la ventana."
   },
   "popupOpenApp": {
     "message": "Abrir Picantex"
@@ -243,25 +261,7 @@
     "message": "La goma pinta con el color del fondo. Para ocultar datos sensibles es más segura la herramienta Tapar con color."
   },
   "hintDocument": {
-    "message": "Reúne varias imágenes en un solo PDF buscable. Arrastra las imágenes para ordenarlas; doble clic para volver a abrir una en el editor."
-  },
-  "purgeButton": {
-    "message": "Vaciar el almacén ahora"
-  },
-  "purgeAsk": {
-    "message": "¿Borrar enseguida todas las capturas del almacén? No se podrán recuperar. La colección conserva sus imágenes, y las imágenes ya abiertas en el editor se quedan hasta que cierres su pestaña."
-  },
-  "purgeYes": {
-    "message": "Vaciar"
-  },
-  "purgeNo": {
-    "message": "Cancelar"
-  },
-  "purgeDone": {
-    "message": "Almacén vaciado (capturas borradas: $1)."
-  },
-  "purgeEmpty": {
-    "message": "El almacén ya estaba vacío."
+    "message": "Reúne varias imágenes en un solo PDF buscable. Arrastra las imágenes para ordenarlas; un clic para volver a abrir una en el editor."
   },
   "permissionTitle": {
     "message": "Permisos"
@@ -270,22 +270,22 @@
     "message": "El permiso para acceder a los sitios, para capturar varias pestañas, está activado."
   },
   "permissionOff": {
-    "message": "El permiso para acceder a los sitios no está activado: Chrome lo pide solo si capturas varias pestañas a la vez."
+    "message": "El permiso para acceder a los sitios no está activado: el navegador lo pide solo si capturas varias pestañas a la vez."
   },
   "permissionRemove": {
     "message": "Quitar el permiso"
   },
   "permissionRemoved": {
-    "message": "Permiso quitado. Chrome lo pedirá de nuevo la próxima vez que captures varias pestañas."
+    "message": "Permiso quitado. El navegador lo pedirá de nuevo la próxima vez que captures varias pestañas."
   },
   "popupDelay": {
     "message": "Área visible en"
   },
   "popupRestricted": {
-    "message": "En esta página Chrome solo permite el área visible."
+    "message": "En esta página el navegador solo permite el área visible."
   },
   "popupSplitHint": {
-    "message": "En esta mitad de la vista dividida Chrome solo permite el área visible. Para capturar la otra mitad, haz clic primero en ella y luego en el icono de Picantex."
+    "message": "En esta mitad de la vista dividida el navegador solo permite el área visible. Para capturar la otra mitad, haz clic primero en ella y luego en el icono de Picantex."
   },
   "popupDelayTitle": {
     "message": "Para menús y avisos que se cierran si haces clic en otro sitio: ábrelos en la página antes de que acabe el tiempo"
@@ -297,10 +297,10 @@
     "message": "Haz clic en el elemento que quieres capturar · ↑ o rueda para ampliar · Esc para cancelar"
   },
   "noteSelectionBlocked": {
-    "message": "Chrome no permite la selección en esta página: se ha capturado el área visible, puedes recortarla aquí."
+    "message": "El navegador no permite la selección en esta página: se ha capturado el área visible, puedes recortarla aquí."
   },
   "noteFullBlocked": {
-    "message": "Chrome no permite el desplazamiento automático en esta página: solo se ha capturado el área visible."
+    "message": "El navegador no permite el desplazamiento automático en esta página: solo se ha capturado el área visible."
   },
   "noteTruncated": {
     "message": "Página muy larga: solo se ha capturado la primera parte."
@@ -438,7 +438,7 @@
     "message": "Recortar"
   },
   "toolEraser": {
-    "message": "Goma: haz clic o arrastra sobre la imagen para borrar lo que hay debajo"
+    "message": "Goma: pinta con el color del fondo"
   },
   "toolRect": {
     "message": "Rectángulo (Mayús: cuadrado)"
@@ -546,7 +546,7 @@
     "message": "Solo para esta captura"
   },
   "editableScopeSession": {
-    "message": "Hasta que se cierre Chrome"
+    "message": "Hasta que se cierre el navegador"
   },
   "editableEnable": {
     "message": "Activar"
@@ -558,10 +558,10 @@
     "message": "Guardar editable"
   },
   "editableNoMore": {
-    "message": "No volver a mostrar"
+    "message": "No volver a mostrar hasta cerrar el navegador"
   },
   "editablePassword": {
-    "message": "Proteger con una contraseña: sin ella, el original no se puede leer"
+    "message": "Proteger el original con una contraseña"
   },
   "editablePasswordField": {
     "message": "Contraseña"
@@ -599,8 +599,41 @@
   "editableWrongPassword": {
     "message": "Contraseña incorrecta."
   },
-  "editableNotHere": {
-    "message": "Guardado normal: un archivo editable se hace con «Esta imagen», en PNG (tamaño original) o en PDF."
+  "editablePasswordWhat": {
+    "message": "El archivo se abre sin contraseña, con las coberturas en su sitio. La contraseña sirve para cambiar las marcas y ver el original."
+  },
+  "editableHides": {
+    "message": "Este archivo contiene partes ocultas o recortadas. Si lo guardas editable, quien pueda abrirlo en Picantex podrá verlas. Para compartirlo, guárdalo no editable."
+  },
+  "editableYes": {
+    "message": "Editable"
+  },
+  "editableNo": {
+    "message": "No editable"
+  },
+  "editableNoPlain": {
+    "message": "No editable, sin contraseña"
+  },
+  "resultEditable": {
+    "message": "editable"
+  },
+  "resultNotEditable": {
+    "message": "no editable, sin contraseña"
+  },
+  "editableNotTitle": {
+    "message": "Este archivo no será editable"
+  },
+  "editableNotJpeg": {
+    "message": "Un JPEG no puede ser editable ni tener contraseña."
+  },
+  "editableNotSheets": {
+    "message": "Un $1 en hojas $2 no puede ser editable ni tener contraseña."
+  },
+  "editableSaveAs": {
+    "message": "Guardar $1"
+  },
+  "editableSaveAsEditable": {
+    "message": "Guardar $1 editable"
   },
   "menuFront": {
     "message": "Traer al frente"
@@ -666,7 +699,13 @@
     "message": "Auto"
   },
   "openPrompt": {
-    "message": "Arrastra aquí una imagen o un PDF, pega una imagen (Ctrl+V) o elige un archivo"
+    "message": "Arrastra aquí una imagen o un PDF, pega una imagen (Ctrl+V) o elige un archivo del ordenador"
+  },
+  "openPromptPick": {
+    "message": "Arrastra aquí una imagen o un PDF, pega una imagen (Ctrl+V), elige un archivo del ordenador o haz clic en una imagen de la $1"
+  },
+  "openPromptLink": {
+    "message": "colección"
   },
   "openChoose": {
     "message": "Elegir un archivo"
@@ -743,62 +782,161 @@
   "weightEmail": {
     "message": "Para correo"
   },
-  "docSaveChanges": {
-    "message": "Guardar los cambios en la imagen $1"
+  "docKept": {
+    "message": "Los cambios se guardan solos"
   },
-  "docAddAsNew": {
-    "message": "como nueva"
+  "docNotKept": {
+    "message": "Últimos cambios sin guardar"
   },
-  "docAddAsNewTitle": {
-    "message": "Añade la imagen modificada al final de la colección como imagen nueva: la anterior se queda como estaba"
+  "docNotSaved": {
+    "message": "No se pueden guardar los últimos cambios en la colección ($1). Siguen en pantalla: no cierres esta pestaña."
+  },
+  "docKeptAgain": {
+    "message": "Cambios guardados en la colección"
+  },
+  "docRetry": {
+    "message": "Reintentar"
+  },
+  "docDuplicate": {
+    "message": "Duplicar"
+  },
+  "docDuplicateTitle": {
+    "message": "Añade al final de la colección una copia de esta imagen, con sus marcas"
+  },
+  "docDuplicated": {
+    "message": "Copia añadida al final de la colección: es la imagen $1"
+  },
+  "docOpenElsewhere": {
+    "message": "Esta imagen se ha abierto en otra pestaña y solo se puede modificar en una."
+  },
+  "docBringBack": {
+    "message": "Traerla aquí"
+  },
+  "docBringBackClose": {
+    "message": "Traerla aquí y cerrar las demás pestañas de Picantex"
+  },
+  "docTabKeptNew": {
+    "message": "Una pestaña de Picantex sigue abierta: contiene una imagen que no está en la colección."
+  },
+  "docTabKeptBusy": {
+    "message": "Una pestaña de Picantex sigue abierta: todavía está trabajando o espera tu respuesta."
+  },
+  "docTabsKept": {
+    "message": "$1 pestañas de Picantex siguen abiertas: tienen imágenes que no están en la colección o todavía están trabajando."
+  },
+  "docStillBusy": {
+    "message": "La otra pestaña con esta imagen está ocupada. Vuelve a intentarlo en un momento."
+  },
+  "docStayedHere": {
+    "message": "Esta imagen ha seguido abierta aquí porque la pestaña estaba ocupada. Vuelve a intentarlo en un momento."
   },
   "docPrintChosen": {
     "message": "Imprimir las imágenes elegidas ($1)"
   },
   "docEditedTitle": {
-    "message": "Cambios aún no guardados en la colección"
-  },
-  "docClearUndone": {
-    "message": "Colección restaurada"
-  },
-  "docClearedUndo": {
-    "message": "Colección vaciada · puedes deshacer durante $1 s más"
+    "message": "Últimos cambios sin guardar en la colección"
   },
   "docClearUndo": {
     "message": "Deshacer"
   },
-  "docClearLosesEdits": {
-    "message": "Los cambios sin guardar se pierden."
+  "trashTitle": {
+    "message": "Papelera"
+  },
+  "trashOpenTitle": {
+    "message": "Las imágenes quitadas de la colección: puedes restaurarlas o eliminarlas"
+  },
+  "trashedOne": {
+    "message": "Imagen movida a la papelera"
+  },
+  "trashed": {
+    "message": "$1 imágenes movidas a la papelera"
+  },
+  "trashNow": {
+    "message": "Eliminar ahora"
+  },
+  "trashBackOne": {
+    "message": "Imagen devuelta a su sitio"
+  },
+  "trashBackMany": {
+    "message": "$1 imágenes devueltas a su sitio"
+  },
+  "trashErasedOne": {
+    "message": "Imagen eliminada para siempre"
+  },
+  "trashErased": {
+    "message": "$1 imágenes eliminadas para siempre"
+  },
+  "trashKeptOne": {
+    "message": "Una imagen se queda en la colección: otra pestaña la ha devuelto."
+  },
+  "trashKept": {
+    "message": "$1 imágenes se quedan en la colección: otra pestaña las ha devuelto."
+  },
+  "trashNote": {
+    "message": "Cada imagen se queda aquí un día; después Picantex la elimina para siempre."
+  },
+  "trashNothing": {
+    "message": "La papelera está vacía."
+  },
+  "trashClose": {
+    "message": "Volver a la colección"
+  },
+  "trashPutBack": {
+    "message": "Restaurar"
+  },
+  "trashPutBackTitle": {
+    "message": "Devolver esta imagen a su sitio en la colección"
+  },
+  "trashErase": {
+    "message": "Eliminar"
+  },
+  "trashEraseTitle": {
+    "message": "Eliminar ahora, para siempre"
+  },
+  "trashPutBackAll": {
+    "message": "Restaurar todas"
+  },
+  "trashEmpty": {
+    "message": "Vaciar la papelera"
+  },
+  "trashEmptyAsk": {
+    "message": "¿Eliminar todo para siempre?"
+  },
+  "trashEmptyYes": {
+    "message": "Sí, eliminar"
+  },
+  "docGone": {
+    "message": "Esta imagen se ha quitado de la colección en otra pestaña."
   },
   "docClearWithCapture": {
-    "message": "Se eliminan las $1 imágenes, también la captura abierta ($2 partes): el editor queda vacío."
+    "message": "Las $1 imágenes van a la papelera, también la captura abierta ($2 partes): el editor queda vacío."
   },
   "docClearOnlyOpen": {
-    "message": "Se elimina la única imagen de la colección, que es la abierta: el editor queda vacío."
+    "message": "La única imagen de la colección, que es la abierta, va a la papelera: el editor queda vacío."
   },
   "docClearWithOpen": {
-    "message": "Se eliminan las $1 imágenes, también la abierta: el editor queda vacío."
+    "message": "Las $1 imágenes van a la papelera, también la abierta: el editor queda vacío."
   },
   "docClearKeepOne": {
-    "message": "Se elimina la imagen de la colección. La imagen abierta se queda en el editor, y todavía puedes guardarla."
+    "message": "La imagen de la colección va a la papelera. La imagen abierta se queda en el editor, y todavía puedes guardarla."
   },
   "docClearKeep": {
-    "message": "Se eliminan las $1 imágenes de la colección. La imagen abierta se queda en el editor, y todavía puedes guardarla."
+    "message": "Las $1 imágenes de la colección van a la papelera. La imagen abierta se queda en el editor, y todavía puedes guardarla."
   },
   "docClearPlainOne": {
-    "message": "Se elimina la imagen de la colección."
+    "message": "La imagen de la colección va a la papelera."
   },
   "docClearPlain": {
-    "message": "Se eliminan las $1 imágenes de la colección."
+    "message": "Las $1 imágenes de la colección van a la papelera."
   },
   "docCloseTitle": {
     "message": "Cerrar el panel de la colección"
   },
   "docRemoveTitle": {
-    "message": "Quitar esta imagen"
+    "message": "Mover a la papelera"
   },
   "docDragTitle": {
-    "message": "Arrastra arriba o abajo para cambiar el orden; al área de trabajo, o con doble clic, para volver a abrir la imagen en el editor"
+    "message": "Arrastra arriba o abajo para cambiar el orden; al área de trabajo, o con un clic, para volver a abrir la imagen en el editor"
   },
   "docAdding": {
     "message": "Añadiendo a la colección…"
@@ -812,9 +950,6 @@
   "docNotKeptBeforeOpen": {
     "message": "Esta imagen aún no está ni en la colección ni en un archivo."
   },
-  "docThenOpen": {
-    "message": "$1 y abrir"
-  },
   "docAddAndOpen": {
     "message": "Añadir a la colección y abrir"
   },
@@ -824,8 +959,20 @@
   "docOpenCancel": {
     "message": "Cancelar"
   },
-  "docPageUpdated": {
-    "message": "Imagen $1 actualizada"
+  "siteComputer": {
+    "message": "Del ordenador"
+  },
+  "siteClipboard": {
+    "message": "Del portapapeles"
+  },
+  "docWorkedMark": {
+    "message": "Has trabajado en ella desde que abriste el navegador. Las marcas y el recorte se pueden cambiar siempre"
+  },
+  "editableIdle": {
+    "message": "«Guardar editable» está activado, pero así el archivo sale normal: hace falta un PNG a tamaño Original o un PDF. Un clic lo desactiva"
+  },
+  "docEditableMark": {
+    "message": "Ya tiene marcas o un recorte hechos antes: puedes cambiarlos siempre"
   },
   "docEditedElsewhereOne": {
     "message": "La imagen $1 tiene cambios sin guardar en otra pestaña, y aquí faltarían. Guárdalos en esa pestaña y vuelve a intentarlo."
@@ -925,9 +1072,6 @@
   },
   "docSavedChosen": {
     "message": "PDF guardado con las imágenes elegidas ($1). La colección no cambia."
-  },
-  "docCleared": {
-    "message": "Colección vaciada"
   },
   "printing": {
     "message": "Preparando la impresión…"
@@ -1032,7 +1176,7 @@
     "message": "Páginas añadidas a la colección: $1"
   },
   "pdfPagesInDocument": {
-    "message": "Páginas del PDF en la colección: $1. Haz doble clic en una imagen para abrirla y editarla."
+    "message": "Páginas del PDF en la colección: $1. Haz clic en una imagen para abrirla y editarla."
   },
   "pdfDocumentBeside": {
     "message": "La colección está en la pestaña de al lado"
@@ -1059,10 +1203,10 @@
     "message": "Tomando el PDF de la pestaña…"
   },
   "pdfDownloadFailed": {
-    "message": "Picantex no consigue volver a tomar «$1» del sitio: pasa con los PDF tras un inicio de sesión o creados en el momento. Guárdalo con el botón de descarga del visor de Chrome y elígelo aquí."
+    "message": "Picantex no consigue volver a tomar «$1» del sitio: pasa con los PDF tras un inicio de sesión o creados en el momento. Guárdalo con el botón de descarga del visor del navegador y elígelo aquí."
   },
   "pdfLocalHint": {
-    "message": "«$1» está en tu ordenador, y Chrome no deja leer archivos a las extensiones. Elígelo aquí: se abre enseguida."
+    "message": "«$1» está en tu ordenador, y el navegador no deja leer archivos a las extensiones. Elígelo aquí: se abre enseguida."
   },
   "popupImage": {
     "message": "Abrir esta imagen en Picantex"
@@ -1077,7 +1221,7 @@
     "message": "Picantex no consigue volver a tomar «$1» del sitio. Guárdala en tu ordenador y ábrela desde aquí."
   },
   "imageLocalHint": {
-    "message": "«$1» está en tu ordenador, y Chrome no deja leer archivos a las extensiones: elígela arriba, o arrástrala aquí."
+    "message": "«$1» está en tu ordenador, y el navegador no deja leer archivos a las extensiones: elígela arriba, o arrástrala aquí."
   },
   "pageNoteSiteOne": {
     "message": "Tienes una nota en este sitio"
@@ -1131,10 +1275,10 @@
     "message": "Nueva nota"
   },
   "pageNoteFollowFree": {
-    "message": "Las notas se borran al cerrar Chrome: expórtalas para no perderlas."
+    "message": "Las notas se borran al cerrar el navegador: expórtalas para no perderlas."
   },
   "pageNoteFollowIncognito": {
-    "message": "En incógnito, las notas se borran al cerrar la última ventana de incógnito: expórtalas para no perderlas."
+    "message": "En incógnito, ya no encuentras las notas cuando cierras la última ventana de incógnito: expórtalas para no perderlas."
   },
   "pageNoteFollowFrom": {
     "message": "De:"
@@ -1199,6 +1343,141 @@
   "longCaptureParts": {
     "message": "Página muy larga: capturada en $1 partes, ya en la colección."
   },
+  "findTitle": {
+    "message": "Buscar en el texto (Ctrl+F)"
+  },
+  "findPlaceholder": {
+    "message": "Buscar en el texto"
+  },
+  "findHere": {
+    "message": "En esta imagen"
+  },
+  "findAll": {
+    "message": "En toda la colección"
+  },
+  "findTryAll": {
+    "message": "Buscar en toda la colección"
+  },
+  "findCount": {
+    "message": "$1 de $2"
+  },
+  "findCountImage": {
+    "message": "$1 de $2 · imagen $3"
+  },
+  "findTotal": {
+    "message": "Encontradas: $1"
+  },
+  "findPrev": {
+    "message": "Anterior (Mayús+Intro)"
+  },
+  "findNext": {
+    "message": "Siguiente (Intro)"
+  },
+  "findClose": {
+    "message": "Cerrar la búsqueda (Esc)"
+  },
+  "findNone": {
+    "message": "No se ha encontrado en el texto."
+  },
+  "findPhotos": {
+    "message": "Las palabras dentro de las fotos y los recuadros incrustados no se pueden buscar; requieren una comprobación visual."
+  },
+  "findNoText": {
+    "message": "Esta imagen no tiene texto en el que buscar."
+  },
+  "findElsewhere": {
+    "message": "No está en esta imagen: con las flechas vas a las demás."
+  },
+  "findSearching": {
+    "message": "Buscando… $1 de $2"
+  },
+  "findMoreTitle": {
+    "message": "Qué hacer con la palabra encontrada"
+  },
+  "findHighlight": {
+    "message": "Resaltar"
+  },
+  "findCover": {
+    "message": "Cubrir"
+  },
+  "findRect": {
+    "message": "Rectángulo"
+  },
+  "findEllipse": {
+    "message": "Círculo"
+  },
+  "findApplyAll": {
+    "message": "Aplicar a todas ($1)"
+  },
+  "findAdded": {
+    "message": "Marcas añadidas: $1. \"Deshacer\" las quita todas a la vez."
+  },
+  "findCoverAll": {
+    "message": "Cubrir $1 coincidencias en $2 imágenes"
+  },
+  "findCoverAllIn": {
+    "message": "Cubrir $1 coincidencias en una imagen"
+  },
+  "findCoverAllOne": {
+    "message": "Cubrir una coincidencia"
+  },
+  "findCovering": {
+    "message": "Cubriendo… $1 de $2"
+  },
+  "findCovered": {
+    "message": "«$3»: cubiertas $1 coincidencias en $2 imágenes."
+  },
+  "findCoveredIn": {
+    "message": "«$3»: cubiertas $1 coincidencias en una imagen."
+  },
+  "findCoveredOne": {
+    "message": "«$3»: cubierta una coincidencia."
+  },
+  "findCoveredCheck": {
+    "message": "Comprueba que no quede ninguna: las palabras dentro de las fotos y los nombres escritos de otra forma no se encuentran."
+  },
+  "findCoveredSilent": {
+    "message": "Imágenes sin texto o con texto girado, para comprobar a simple vista: $1."
+  },
+  "findCoveredNamed": {
+    "message": "Imágenes con este texto en el título, la dirección o los enlaces: $1. Puede acabar en los nombres de los archivos, en el sello o en los enlaces del PDF."
+  },
+  "findCoveredBusy": {
+    "message": "Imágenes abiertas en otra pestaña, sin tocar: $1."
+  },
+  "findUndoAll": {
+    "message": "Deshacer «$1»"
+  },
+  "findOpenImage": {
+    "message": "la imagen abierta"
+  },
+  "findUndoing": {
+    "message": "Quitando las coberturas…"
+  },
+  "findUndone": {
+    "message": "Coberturas quitadas de $1 imágenes."
+  },
+  "findUndoneOne": {
+    "message": "Coberturas quitadas de una imagen."
+  },
+  "findUndoLeft": {
+    "message": "Las coberturas siguen en las imágenes abiertas en otra pestaña: $1."
+  },
+  "findDoneClose": {
+    "message": "Cerrar el resumen (las coberturas se quedan)"
+  },
+  "findApplyAllHere": {
+    "message": "Aplicar a todas, en esta imagen ($1)"
+  },
+  "resumeStrip": {
+    "message": "Captura detenida a medias"
+  },
+  "resumeStripLost": {
+    "message": "Para continuar, vuelve a la página, haz clic en el icono de Picantex y elige \"Continuar desde aquí\"."
+  },
+  "longCaptureSizes": {
+    "message": "También puedes guardarla en hojas A4, Letter o Legal: elige la que prefieras en «Tamaño», en el menú «Guardar»."
+  },
   "longSaveNow": {
     "message": "Guardar todo en PDF ahora"
   },
@@ -1227,7 +1506,7 @@
     "message": "Reanudada: una parte más añadida a la colección."
   },
   "canvasLost": {
-    "message": "Chrome ha liberado la memoria gráfica: estoy redibujando la imagen…"
+    "message": "El navegador ha liberado la memoria gráfica: estoy redibujando la imagen…"
   },
   "canvasRestored": {
     "message": "Imagen redibujada, con todas sus marcas. Si pasa a menudo, cierra las pestañas del editor que no necesites."
@@ -1242,16 +1521,22 @@
     "message": "La página se recargó o cambió de dirección durante la captura: las partes capturadas hasta ese momento están en la colección. Para continuar desde donde se detuvo, vuelve a la página y haz clic en el icono de Picantex: encontrarás \"Continuar desde aquí\"."
   },
   "errorAccessLost": {
-    "message": "La página se recargó o cambió de dirección justo después del clic, y Chrome no dejó continuar a Picantex. Vuelve a la página y haz clic de nuevo en el icono de Picantex."
+    "message": "La página se recargó o cambió de dirección justo después del clic, y el navegador no dejó continuar a Picantex. Vuelve a la página y haz clic de nuevo en el icono de Picantex."
   },
   "errorAccessLostResume": {
-    "message": "Para reanudar, Chrome pide un nuevo clic en el icono de Picantex, porque la página se recargó. Vuelve a la página y haz clic en el icono: encontrarás \"Continuar desde aquí\"."
+    "message": "Para reanudar, el navegador pide un nuevo clic en el icono de Picantex, porque la página se recargó. Vuelve a la página y haz clic en el icono: encontrarás \"Continuar desde aquí\"."
   },
   "popupResumeNote": {
     "message": "Reanuda la página completa desde donde se detuvo"
   },
   "errorResumeShorter": {
     "message": "al recargarse, la página es más corta que el punto donde se detuvo la captura: quizá el contenido cargado con «Mostrar más» o al desplazarse ha desaparecido. Vuelve a cargarlo hasta ese punto y pulsa otra vez «Continuar desde aquí» desde el icono de Picantex, o inicia una captura nueva. Las partes ya hechas siguen en la colección."
+  },
+  "errorResumeWindow": {
+    "message": "la ventana ya no tiene el tamaño de antes, y las líneas no encajarían. Si estaba a pantalla completa, vuelve a ponerla a pantalla completa y pulsa otra vez «Continuar desde aquí» desde el icono de Picantex. Si no, empieza la captura de nuevo. Las partes ya hechas siguen en la colección."
+  },
+  "errorWindowSize": {
+    "message": "la ventana cambió de tamaño justo cuando empezaba la captura. Inténtalo de nuevo."
   },
   "resumeSkip": {
     "message": "No continuar"
@@ -1275,10 +1560,10 @@
     "message": "Para capturar varias pestañas a la vez, Picantex necesita entrar en las páginas seleccionadas sin un clic en el icono en cada una."
   },
   "batchAskWhy": {
-    "message": "Chrome te lo pide una sola vez. El permiso solo sirve para esta función: las demás capturas siguen funcionando como antes, con el clic en el icono."
+    "message": "El navegador te lo pide una sola vez. El permiso solo sirve para esta función: las demás capturas siguen funcionando como antes, con el clic en el icono."
   },
   "batchAskPrivacy": {
-    "message": "Picantex no envía nada por la red: las páginas se fotografían y se quedan en tu ordenador. Puedes quitar el permiso cuando quieras desde la página de extensiones de Chrome."
+    "message": "Picantex no envía nada por la red: las páginas se fotografían y se quedan en tu ordenador. Puedes quitar el permiso cuando quieras desde la página de extensiones del navegador."
   },
   "batchAskGrant": {
     "message": "Permitir y capturar"
@@ -1317,7 +1602,7 @@
     "message": "Solo el área visible: esta página no se deja capturar entera."
   },
   "batchSkipRefused": {
-    "message": "Chrome no deja fotografiar esta página."
+    "message": "El navegador no deja fotografiar esta página."
   },
   "batchSkipFailed": {
     "message": "La captura no ha funcionado."
@@ -1344,13 +1629,13 @@
     "message": "Guardado interrumpido: $1 de $2 archivos guardados, sin el archivo de huellas."
   },
   "batchEveryFile": {
-    "message": "Si Chrome te pregunta dónde guardar cada archivo, se debe a un ajuste de descargas de Chrome: si lo desactivas, los archivos se guardan todos a la vez."
+    "message": "Si el navegador te pregunta dónde guardar cada archivo, se debe a uno de sus ajustes de descargas: si lo desactivas, los archivos se guardan todos a la vez."
   },
   "batchDownloadSettings": {
     "message": "Abrir los ajustes de descargas"
   },
   "batchExpired": {
-    "message": "Este resumen ya no está disponible: dura mientras Chrome siga abierto."
+    "message": "Este resumen ya no está disponible: dura mientras el navegador siga abierto."
   },
   "docHadPages": {
     "message": "La colección ya tenía $1 imágenes: las nuevas están al final."
@@ -1368,10 +1653,10 @@
     "message": "Quedarme solo con estas"
   },
   "keepOnlyAsk": {
-    "message": "¿Quito de la colección las $1 imágenes que había antes? No se pueden recuperar."
+    "message": "¿Quito de la colección las $1 imágenes que había antes? Van a la papelera."
   },
   "keepOnlyAskOne": {
-    "message": "¿Quito de la colección la imagen que había antes? No se puede recuperar."
+    "message": "¿Quito de la colección la imagen que había antes? Va a la papelera."
   },
   "keepOnlyYes": {
     "message": "Sí, quitar"
@@ -1383,7 +1668,7 @@
     "message": "Novedades de la $1:"
   },
   "newsText": {
-    "message": "«Sin publicidad» en el menú del icono; en el editor, varias marcas a la vez y el panel «⋯»; «Guardar editable», también con contraseña; y en los PDF enlaces clicables, con la lista completa al final si quieres."
+    "message": "Busca en el texto con Ctrl+F y cubre un nombre en toda la colección, de una sola vez. En la colección los cambios se guardan solos y las marcas se pueden cambiar siempre; ahora también hay una papelera. El nuevo botón Fantasma borra todo de Picantex, o te deja trabajar en incógnito."
   },
   "newsAll": {
     "message": "Todas las novedades"
@@ -1444,5 +1729,227 @@
   },
   "ratingStar": {
     "message": "¿Te gusta Picantex? Una valoración en Chrome Web Store ayuda a darlo a conocer: haz clic en mí para dejar una. Si algo va mal, desde aquí también puedes escribirnos."
+  },
+  "ghostGuide": {
+    "message": "Abrir Fantasma"
+  },
+  "ghostTitle": {
+    "message": "Fantasma"
+  },
+  "ghostButton": {
+    "message": "Fantasma: trabaja en incógnito o borra todo"
+  },
+  "ghostWhy": {
+    "message": "Picantex conserva en el navegador$1 lo que capturas, para que lo encuentres incluso después de cerrar la pestaña. Si el ordenador no es tuyo, o la investigación es confidencial, aquí puedes hacer que queden los menos rastros posibles de tu trabajo. Antes de elegir, lee qué hace cada botón y, más abajo, qué no puede hacer."
+  },
+  "hintBrowsers": {
+    "message": "Picantex está probado en Chrome, Edge, Brave y Opera. Algunas opciones de los menús pueden tener otro nombre según el navegador."
+  },
+  "ghostWork": {
+    "message": "Trabajar en incógnito"
+  },
+  "ghostWorkWhen": {
+    "message": "Nota: elígelo antes de empezar a trabajar con Picantex."
+  },
+  "ghostWorkWhat": {
+    "message": "Abre una ventana de incógnito del navegador. Las capturas, la colección y las notas hechas en esa sesión están solo en la memoria del navegador: Picantex no las escribe en el disco."
+  },
+  "ghostWorkSave": {
+    "message": "Si cierras las ventanas de incógnito sin guardar, el trabajo se pierde. Los archivos que guardas se quedan en el ordenador o en los dispositivos donde los hayas guardado."
+  },
+  "ghostWorkApart": {
+    "message": "La colección que tienes aquí se queda en este ordenador y no te sigue al modo incógnito. La que hagas allí desaparece al cerrar: guarda en un archivo lo que necesites."
+  },
+  "ghostWorkBefore": {
+    "message": "Todos los sitios que visitas fuera del modo incógnito se quedan en el historial del navegador."
+  },
+  "ghostWorkNotes": {
+    "message": "Las notas laterales desaparecen del todo solo cuando sales del navegador (en Mac con Cmd+Q)."
+  },
+  "ghostWorkNet": {
+    "message": "El modo incógnito no te oculta ante los sitios que visitas, ni ante quien gestiona la red o el ordenador. Para ser más difícil de rastrear, tienes que usar un servicio VPN de confianza o configurar un proxy: Picantex no puede hacerlo por ti."
+  },
+  "ghostAllow": {
+    "message": "Antes tienes que permitirlo tú, una sola vez"
+  },
+  "ghostAllowBefore": {
+    "message": "Guarda lo que estás editando y exporta las notas laterales: Picantex se reinicia, sus pestañas se cierran y las notas se pierden. La colección se queda."
+  },
+  "ghostAllowSwitch": {
+    "message": "Pulsa el botón de abajo y, en la página que se abre, activa el interruptor del modo incógnito: en Chrome se llama «Permitir en incógnito», en otros navegadores habla de ventanas privadas."
+  },
+  "ghostAllowAgain": {
+    "message": "Haz clic en el icono de Picantex, elige «Abrir Picantex» y pulsa de nuevo Fantasma."
+  },
+  "ghostAllowOpen": {
+    "message": "Abrir la página del permiso"
+  },
+  "ghostWorkOpen": {
+    "message": "Abrir una ventana de incógnito"
+  },
+  "ghostWorkRefused": {
+    "message": "El navegador no ha abierto la ventana: puede que en este ordenador el modo incógnito esté prohibido. Aun así puedes usar «Borrar todo de Picantex»."
+  },
+  "ghostInside": {
+    "message": "Ya estás en incógnito"
+  },
+  "ghostInsideWhat": {
+    "message": "Las capturas, la colección y las notas hechas aquí están solo en la memoria del navegador: Picantex no las escribe en el disco. Guarda lo que necesites antes de cerrar las ventanas de incógnito."
+  },
+  "ghostWipe": {
+    "message": "Borrar todo de Picantex"
+  },
+  "ghostWipeWhen": {
+    "message": "Para elegir cuando hayas terminado, después de guardar lo que necesites."
+  },
+  "ghostWarn": {
+    "message": "Nota: operación irreversible. Desaparecen todas las capturas, la colección, la papelera y las notas laterales, también las imágenes en las que ya has trabajado. No se podrá recuperar nada. Solo quedan los archivos que has guardado en el ordenador o en otros dispositivos."
+  },
+  "ghostWarnInside": {
+    "message": "Nota: operación irreversible. Desaparecen las capturas, la colección, la papelera y las notas hechas en incógnito. No se podrá recuperar nada. La colección de las ventanas normales no se toca: para borrarla, pulsa Fantasma desde una ventana normal."
+  },
+  "ghostWipeWhat": {
+    "message": "Picantex detiene las capturas, cierra sus pestañas y borra todo. Después sobrescribe el espacio con otros datos, porque si no los textos capturados quedarían en los archivos del navegador. También quita los archivos guardados por Picantex del historial de descargas del navegador: los archivos se quedan donde los guardaste."
+  },
+  "ghostWipeInside": {
+    "message": "Picantex detiene las capturas, cierra sus pestañas de incógnito y borra todo. También quita los archivos guardados desde aquí del historial de descargas del navegador: los archivos se quedan donde los guardaste."
+  },
+  "ghostWipeKeeps": {
+    "message": "Tus preferencias se quedan."
+  },
+  "ghostWipeButton": {
+    "message": "Borrar todo…"
+  },
+  "ghostAsk": {
+    "message": "¿Borrar todo ahora?"
+  },
+  "ghostNow": {
+    "message": "Capturas: $1 · Colección: $2 · Papelera: $3 · Notas: $4"
+  },
+  "ghostYes": {
+    "message": "Sí, borrar todo"
+  },
+  "ghostStepStop": {
+    "message": "Deteniendo las capturas…"
+  },
+  "ghostStepClose": {
+    "message": "Cerrando las demás pestañas de Picantex…"
+  },
+  "ghostStepErase": {
+    "message": "Borrando: no cierres el navegador."
+  },
+  "ghostDone": {
+    "message": "Listo: en Picantex no queda nada de lo que has capturado."
+  },
+  "ghostDoneRest": {
+    "message": "Pero el navegador todavía recuerda los sitios que has visitado: aquí abajo verás qué queda y qué puedes quitar."
+  },
+  "ghostDoneIncognito": {
+    "message": "Si tienes ventanas de incógnito abiertas, ciérralas: el trabajo hecho allí desaparece con ellas."
+  },
+  "ghostDoneQuit": {
+    "message": "Al terminar, sal del navegador, así se vacía también su memoria (en Mac con Cmd+Q: cerrar las ventanas no basta)."
+  },
+  "ghostDoneInside": {
+    "message": "Listo: el trabajo de las ventanas de incógnito ya no está."
+  },
+  "ghostDoneInsideRest": {
+    "message": "La colección de las ventanas normales no se ha tocado. Cierra todas las ventanas de incógnito para borrar también los sitios visitados allí."
+  },
+  "ghostFull": {
+    "message": "Se ha borrado todo, pero puede que quede algún texto en los archivos del navegador."
+  },
+  "ghostFullWhy": {
+    "message": "Picantex no ha podido escribir datos al azar en lugar de los tuyos: suele pasar cuando el disco está lleno. Libera algo de espacio y vuelve a intentarlo."
+  },
+  "ghostNothing": {
+    "message": "No se ha borrado nada."
+  },
+  "ghostFailCapture": {
+    "message": "Una captura no se detiene. Cierra la pestaña que se está capturando y vuelve a intentarlo."
+  },
+  "ghostFailTab": {
+    "message": "Una pestaña de Picantex no se cierra, y podría volver a escribir lo que se borra. Ciérrala tú y vuelve a intentarlo."
+  },
+  "ghostFail": {
+    "message": "No se ha terminado de borrar."
+  },
+  "ghostFailWhy": {
+    "message": "Algo ha fallado ($1). Vuelve a intentarlo: hasta que no leas «Listo», puede quedar algo."
+  },
+  "ghostLimits": {
+    "message": "Qué queda, y dónde"
+  },
+  "ghostLimitsLead": {
+    "message": "Picantex solo puede borrar lo suyo: del resto tienes que ocuparte tú, desde aquí. Aun así puede quedar algún rastro, y quien examine el disco con programas especiales puede encontrarlo."
+  },
+  "ghostHistory": {
+    "message": "El historial del navegador"
+  },
+  "ghostHistoryText": {
+    "message": "Los sitios visitados y los títulos de las pestañas, también de las de Picantex: pueden contener el título de la página capturada o el nombre del PDF. El navegador guarda además copias de las páginas visitadas (la caché). En la página que se abre, elige cuánto tiempo llevas trabajando, porque normalmente solo propone la última hora. Si el ordenador no es tuyo, cuidado: borras también el historial de quien lo usa y, si dejas marcadas las cookies, cierras su sesión en los sitios donde la tenía abierta."
+  },
+  "ghostHistoryOpen": {
+    "message": "Abrir la página para borrar el historial"
+  },
+  "ghostAccount": {
+    "message": "La cuenta conectada"
+  },
+  "ghostAccountText": {
+    "message": "Si en el navegador hay una cuenta conectada, tuya o de quien usa el ordenador, el historial también puede estar allí. Si la cuenta es tuya y el ordenador no, desconéctala al terminar. En Edge la cuenta suele ser de Microsoft: su actividad se ve en account.microsoft.com/privacy."
+  },
+  "ghostAccountOpen": {
+    "message": "Abrir la actividad de la cuenta de Google"
+  },
+  "ghostFiles": {
+    "message": "Los archivos guardados"
+  },
+  "ghostFilesText": {
+    "message": "Se quedan donde los has puesto, y el ordenador puede mostrarlos entre los archivos recientes. Los que no quieras dejar, bórralos tú, también de la papelera del ordenador."
+  },
+  "ghostFilesOpen": {
+    "message": "Mostrar la carpeta de descargas"
+  },
+  "ghostClip": {
+    "message": "El portapapeles"
+  },
+  "ghostClipText": {
+    "message": "Lo último que has copiado sigue ahí: copia cualquier palabra para sustituirlo. Si el ordenador guarda un historial del portapapeles, vacíalo."
+  },
+  "ghostSites": {
+    "message": "Los sitios con notas"
+  },
+  "ghostSitesText": {
+    "message": "Si has activado la marca en el icono, o tomaste notas con Picantex antes de la 1.14, el navegador ha escrito en el disco las direcciones de esas páginas. Con las notas de antes de la 1.14 también puede haber quedado su texto. Picantex no puede borrarlos."
+  },
+  "ghostNext": {
+    "message": "La próxima vez:"
+  },
+  "ghostSitesNext": {
+    "message": "deja la marca desactivada y trabaja en incógnito. Si la investigación dura varios días, crea un perfil del navegador solo para ella, sin conectar ninguna cuenta. Al terminar, elimina ese perfil, no el tuyo de siempre (perderías contraseñas y marcadores), y cierra del todo el navegador: solo entonces se borran los archivos del perfil."
+  },
+  "ghostSystem": {
+    "message": "El ordenador"
+  },
+  "ghostSystemText": {
+    "message": "Si un programa se bloquea o el ordenador hiberna, el sistema puede guardar en el disco partes de la memoria. Las copias de seguridad automáticas también pueden contener los archivos del navegador."
+  },
+  "ghostYours": {
+    "message": "Si el ordenador es tuyo:"
+  },
+  "ghostSystemYours": {
+    "message": "cifra el disco y las copias de seguridad, y apágalo cuando termines."
+  },
+  "iconMarks": {
+    "message": "Marcar en el icono los sitios con notas"
+  },
+  "iconMarksWhy": {
+    "message": "Para hacerlo, el navegador escribe en el disco las direcciones de esas páginas, y Picantex ya no puede borrarlas."
+  },
+  "iconMarksNews": {
+    "message": "La marca amarilla en el icono ahora está desactivada, porque dejaba en el disco las direcciones de las páginas con notas. Las que ya se escribieron pueden seguir ahí. Si necesitas la marca, puedes volver a activarla aquí abajo."
+  },
+  "iconMarksSeen": {
+    "message": "Entendido"
   }
 }

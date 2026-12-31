@@ -8,7 +8,7 @@ on your computer. No account, no ads, no statistics.
 - **Languages:** English, Italiano, Español, Deutsch, Français
 
 This repository contains the source code of the version published on the Chrome Web Store. Each release is tagged
-with its version number (for example `v1.13.2`).
+with its version number (for example `v1.14`).
 
 ## What it does
 
@@ -24,10 +24,15 @@ with its version number (for example `v1.13.2`).
   several marks with a rectangle or Shift+click and move, copy, recolour or delete them together; on the selected mark,
   **«⋯»** opens its options right beside it.
 - **Hide data:** blur, pixelate or cover. Text that you hide is also removed from the text layer of the PDF.
+- **Search the text** (Ctrl+F) of the open image or of the whole collection, and highlight, cover or circle what you
+  find. A name can be covered in the whole collection at once: Picantex says first how many matches it will cover, and at
+  the end which images to check by eye. Words inside photos and rotated words are not found.
 - **Copy the real text** of a captured area, not a guess from the image: tables keep their columns, code keeps its
   indentation.
 - **Collection:** gather captures, PDF pages and images, reorder them, then save a single PDF or print. Images at their
-  original size or on A4, Letter or Legal sheets; PDF weight full, light or sized for email.
+  original size or on A4, Letter or Legal sheets; PDF weight full, light or sized for email. Changes are saved by
+  themselves and can always be changed; a line says which site each image comes from, and what you remove stays in the
+  trash for one day.
 - **Save** as PNG, JPEG or searchable PDF, as separate images or A4, Letter or Legal sheets, copy to the clipboard
   (very large images are reduced so that other programs accept them) or print. Before
   saving you choose what comes out: this image, the whole capture, the whole collection or only the images you tick.
@@ -37,6 +42,8 @@ with its version number (for example `v1.13.2`).
 - **Save editable** (off by default): the PNG or PDF also carries the original image and the marks, so you can reopen
   it in Picantex and change them. Picantex warns first that under blurs and covers the original stays in the file, and
   offers a password that encrypts it on your computer.
+- **Ghost**, for a computer that is not yours: work in Incognito, or erase everything from Picantex in one go. The page
+  also says what Picantex cannot erase, such as the browser's history.
 - **Side notes:** a notebook in Chrome's side panel. Select some text and press Alt+M: the note quotes it and
   remembers its page. Export the notes as a PDF or as Markdown.
 - **Help** in five languages, with a search box at the top.
@@ -52,8 +59,10 @@ is optional and Chrome asks for it only if you capture several tabs at once; the
 to one other extension only, Jumpy by DigitalBanzai: when Jumpy asks whether Picantex is installed, it answers just
 "yes" and its version number.
 
-Captures stay on your computer for 24 hours at most; the collection stays until you empty it. Side notes are kept
-only in Chrome's memory until you quit Chrome. With the verification tools off, the files you save do not reveal
+Captures outside the collection are deleted after 24 hours, the first time you use Picantex or open Chrome again; the
+collection stays until you empty it, and what you remove from it stays in the trash for one day. Side notes are kept
+in Chrome's memory until you quit Chrome; during an update of Picantex they are briefly copied to the disk so that they
+are not lost. With the verification tools off, the files you save do not reveal
 where they come from. The PDF reader runs in a sandboxed page that cannot connect to the internet. The privacy policy
 is at https://picantex.app/privacy.html.
 

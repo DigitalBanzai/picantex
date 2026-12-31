@@ -2,8 +2,9 @@
 // che si apre alla fine (?run=…): le catture, e due modi di salvarle tutte insieme. Le catture le fa
 // background.js (captureTabs), senza aprire l'editor; qui si salvano come farebbe l'editor, con timbro,
 // proprietà e impronta quando gli strumenti di verifica sono accesi.
+import './vanish-page.js';
 import { loadLanguage, localizePage, t } from './i18n.js';
-import { loadCapture, removePages, savePage } from './store.js';
+import { linkCapture, loadCapture, savePage, toTrash } from './store.js';
 import { buildBase } from './frames.js';
 import { encode, timeStamp } from './export.js';
 import { addStamp, embedStamp, pdfInfo, sha256, verifyEnabled } from './verify.js';
@@ -123,7 +124,7 @@ function askKeep(asking) {
 }
 
 async function keepOnlyNew() {
-  await removePages(before);
+  await toTrash(before);
   before = [];
   new BroadcastChannel('document').postMessage('changed'); // le schede dell'editor già aperte aggiornano il pannello
   $('#keep').hidden = true;
@@ -197,8 +198,9 @@ async function toDocument() {
     const capture = await loadCapture(item.id);
     if (!capture) continue;
     const canvas = await buildBase(capture);
+    const id = crypto.randomUUID();
     await savePage({
-      id: crypto.randomUUID(),
+      id,
       order: Date.now() + index, // dopo tutte le altre, e fra loro nell'ordine delle schede
       created: Date.now(),
       captured: capture.captured ?? capture.created,
@@ -213,6 +215,7 @@ async function toDocument() {
       words: wordsOf(capture),
       links: linksOf(capture),
     });
+    await linkCapture(item.id, { copyOf: [id] });
     added++;
   }
   new BroadcastChannel('document').postMessage('changed'); // le schede dell'editor già aperte aggiornano il pannello

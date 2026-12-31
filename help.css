@@ -63,16 +63,14 @@ th, td { padding: 8px 10px; border-bottom: 1px solid #2c2e33; text-align: left; 
 th { color: var(--muted); font-size: 13px; font-weight: 600; }
 td:first-child { white-space: nowrap; }
 
-/* Svuotare l'archivio delle catture */
-.purge { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 6px 0 16px; }
+/* Il pulsante che apre Fantasma */
+.ghost { margin: 6px 0 16px; }
 .btn {
   display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 6px;
   background: none; color: var(--ink); font: inherit; cursor: pointer;
 }
 .btn:hover { background: var(--bar-hover); }
 .btn.danger { border-color: #a04a4a; color: var(--bad); }
-.purge .ask { flex-basis: 100%; margin: 0; }
-.purge .done { color: var(--accent); }
 /* Il permesso facoltativo delle più schede (vedi help.js) */
 .permission { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 6px 0 16px; }
 .permission p { flex-basis: 100%; margin: 0; }

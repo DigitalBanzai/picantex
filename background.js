@@ -1,8 +1,10 @@
 import { pickElement, selectArea } from './content_selection.js';
 import { loadLanguage, t } from './i18n.js';
+import { CARRIED, findKey, finishVanish } from './vanish.js';
 import { buildBase } from './frames.js';
+import { quietRow } from './pdf.js';
 import { closeCaptureWindow, moveBack, moveIn, openCaptureWindow, retryTabs } from './capture-window.js';
-import { countPages, loadPages, pageIds, purgeOldCaptures, removeStaleDatabases, saveCapture, savePage, savePages } from './store.js';
+import { countPages, deletePage, loadCarried, loadMarks, loadPages, pageIds, purgeOldCaptures, removeStaleDatabases, saveCapture, saveCarried, savePage, savePages, savePlainPage } from './store.js';
 // <notes>
 import {
   addPanelNote, focusInPanel, incognitoSession, isNoteKey, listNotes, NOTE_PREFIX, noteMemory, notesAllowed, notesChanged,
@@ -17,6 +19,12 @@ const MAX_TOTAL_CSS = 1_000_000;
 // Chrome consente al massimo 2 chiamate al secondo a captureVisibleTab
 // Chrome permette due foto al secondo (MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND): un piccolo margine sopra i 500 ms
 const CAPTURE_INTERVAL_MS = 530;
+
+// Se la finestra cambia misura durante una pagina intera, la cattura ricomincia dall'inizio al massimo tante volte (poi si
+// ferma e lo dice); si riparte solo quando la finestra è ferma da STILL_MS
+const MAX_RESTARTS = 2;
+const STILL_MS = 1000;
+const RESTART = Symbol('restart');
 
 // Stile applicato alla pagina mentre viene catturata per intero
 const CAPTURE_CSS = `
@@ -197,7 +205,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   } else if (message.type === 'resume-capture') {
     // "Continua da qui" nell'editor: si torna alla scheda della pagina e si riprende dal punto indicato,
     // solo se la scheda c'è ancora e mostra la stessa pagina
-    resumeCapture(message).then(sendResponse, () => sendResponse(false));
+    resumeCapture(message, sender.tab?.id).then(sendResponse, () => sendResponse(false));
     return true;
   } else if (message.type === 'capture-tabs' && sender.url?.startsWith(chrome.runtime.getURL(''))) {
     // Dal menu dell'icona o dalla pagina che chiede il permesso: le schede selezionate, una dopo l'altra
@@ -236,8 +244,55 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // </notes>
 });
 
+// --- Fantasma (vedi ghost.js) ---
+// Finché la sua pagina cancella tutto tiene aperto un collegamento: qui si ferma ogni cattura, e non ne comincia un'altra. Una
+// cattura fermata salva ciò che ha fatto, quindi prima di cancellare si aspetta che abbia finito.
+const works = new Set(); // le catture in corso, fino all'apertura dell'editor
+let vanishing = 0;
+// Una cancellazione rimasta a metà si finisce appena riparte il servizio, prima di qualunque cattura
+let finished = finish();
+function finish() {
+  return finishVanish().catch((error) => console.error(error));
+}
+async function working(job) {
+  await finished;
+  if (vanishing) return;
+  const work = job();
+  works.add(work);
+  try {
+    await work;
+  } finally {
+    works.delete(work);
+  }
+}
+const STILL_BY = 20000; // oltre, la cattura non si ferma: la pagina lo dice e non cancella niente
+chrome.runtime.onConnect.addListener(async (port) => {
+  if (port.name !== 'vanish') return;
+  vanishing++;
+  port.onDisconnect.addListener(() => {
+    finished = finish(); // la pagina chiusa a metà
+    vanishing--;
+  });
+  if (batchRun) batchRun.stop = true;
+  for (const id of capturing.keys()) stopping.add(id);
+  const still = (async () => {
+    while (works.size) await Promise.allSettled([...works]);
+    return true;
+  })();
+  // Una scheda che sta dietro a Fantasma Chrome la mette in pausa, e la cattura non sente lo stop: viene davanti un momento
+  if (!(await Promise.race([still, sleep(1500).then(() => false)]))) {
+    for (const id of capturing.keys()) await chrome.tabs.update(id, { active: true }).catch(() => {});
+  }
+  const done = await Promise.race([still, sleep(STILL_BY).then(() => false)]);
+  if (port.sender.tab) await chrome.tabs.update(port.sender.tab.id, { active: true }).catch(() => {});
+  if (vanishing) port.postMessage({ still: done });
+});
+// Chrome chiuso a metà: basta che il servizio parta (vedi finished)
+chrome.runtime.onStartup.addListener(() => {});
+
 // detail: i secondi di attesa per 'delayed', i dati della selezione per 'visible'
-async function capture(mode, tab, detail) {
+const capture = (mode, tab, detail) => working(() => captureNow(mode, tab, detail));
+async function captureNow(mode, tab, detail) {
   // Una cattura alla volta per scheda: una seconda (dal menu del tasto destro) si contenderebbe lo scorrimento
   if (capturing.has(tab.id)) return;
   try {
@@ -245,7 +300,7 @@ async function capture(mode, tab, detail) {
     else if (mode === 'element') await startElementPicker(tab);
     else if (mode === 'picked') await captureElement(tab);
     else if (mode === 'full') await captureFull(tab);
-    else if (mode === 'resume') await captureFull(tab, false, detail.from, detail.reach, false, detail.group);
+    else if (mode === 'resume') await captureFull(tab, false, detail.from, detail.reach, false, detail.group, detail.home, detail.size);
     else if (mode === 'delayed') await captureDelayed(tab, detail);
     else await captureVisible(tab, detail);
   } catch (error) {
@@ -285,7 +340,8 @@ chrome.windows.onRemoved.addListener((windowId) => {
   }
 });
 
-async function captureTabs(tabIds) {
+const captureTabs = (tabIds) => working(() => captureEach(tabIds));
+async function captureEach(tabIds) {
   if (batchRun || !Array.isArray(tabIds) || !tabIds.length) return;
   if (!(await chrome.permissions.contains({ origins: ['<all_urls>'] }))) return;
   batchRun = { stop: false };
@@ -350,7 +406,7 @@ async function captureTabs(tabIds) {
     batchRun = null;
   }
   const run = crypto.randomUUID();
-  await chrome.storage.session.set({ [`batch:${run}`]: { created: Date.now(), items, before } });
+  await chrome.storage.session.set({ [`batch:${run}`]: { created: Date.now(), items, before, incognito: INCOGNITO } });
   const last = await chrome.tabs.get(tabIds.at(-1)).catch(() => null);
   await chrome.tabs.create({ url: `batch.html?run=${run}`, windowId: last?.windowId ?? windowId, index: last ? last.index + 1 : undefined });
 }
@@ -589,8 +645,22 @@ async function captureElement(tab) {
 // batch: cattura di più schede (vedi captureTabs). Invece di aprire l'editor, la cattura resta salvata e la
 // funzione dice dove: { id } per un'immagine, { parts } per una pagina lunga finita nel documento a tappe.
 // group: la cattura a cui appartengono le parti (vedi savePart); una ripresa continua quella di prima
-async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefore = null, batch = false, group = null) {
+// home: la scheda dell'editor da cui è partita la ripresa (vedi backToEditor)
+// sizeBefore: la misura che la finestra aveva nella cattura da riprendere
+// Se la finestra cambia misura a metà, la pagina si impagina in un altro modo e ciò che resta non combacia più con le foto
+// già fatte: righe perse, senza che si veda (Radu, 29/12/2026). Allora si ricomincia dall'inizio (vedi captureOnce).
+async function captureFull(...request) {
+  const old = []; // le parti dei tentativi interrotti, in ordine di pagina, finché non ce n'è una nuova al loro posto
+  for (let restarts = 0; ; restarts++) {
+    const result = await captureOnce(restarts, old, ...request);
+    if (result !== RESTART) return result;
+  }
+}
+
+async function captureOnce(restarts, old, tab, usePicked = false, resumeFrom = null, reachBefore = null, batch = false, group = null, home = null, sizeBefore = null) {
   const captureGroup = group ?? crypto.randomUUID();
+  // Una ripresa ricomincia dallo spazio vuoto sopra l'ultima riga della parte già salvata (vedi seamBefore)
+  const seam = resumeFrom === null ? null : await seamBefore(captureGroup, resumeFrom).catch(() => null);
   const target = { tabId: tab.id };
   // Una cattura nuova della scheda sostituisce una ripresa rimasta in sospeso
   if (resumeFrom === null) await dropResume(tab.id);
@@ -600,7 +670,7 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
   const noAds = (await hideAds(tab)) !== null;
   try {
     await chrome.scripting.insertCSS({ target, css: CAPTURE_CSS });
-    page = await runInPage(tab, pagePrepare, [MAX_FULL_HEIGHT, MAX_TOTAL_CSS, usePicked, await followsPanels(), resumeFrom]);
+    page = await runInPage(tab, pagePrepare, [MAX_FULL_HEIGHT, MAX_TOTAL_CSS, usePicked, await followsPanels(), seam ? seam.to : resumeFrom]);
   } catch (error) {
     // pagePrepare può essersi fermata a metà: la pagina torna com'era (anche l'ascoltatore di Esc)
     await runInPage(tab, pageRestore).catch(() => {});
@@ -608,7 +678,7 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
     // Una ripresa partita dall'editor dopo che la pagina si è ricaricata: Chrome non dà più l'accesso finché
     // non si clicca l'icona, e lì il menu proporrà «Continua da qui»
     if (resumeFrom !== null && accessLost(error)) {
-      await keepResume(tab, resumeFrom, reachBefore, captureGroup);
+      await keepResume(tab, resumeFrom, reachBefore, captureGroup, sizeBefore, true);
       throw new Error('errorAccessLostResume'); // chiave: la traduce l'editor
     }
     if (batch) throw new Error('batchSkipBlocked');
@@ -623,30 +693,67 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
     await runInPage(tab, pageRestore).catch(() => {});
     await chrome.scripting.removeCSS({ target, css: CAPTURE_CSS }).catch(() => {});
     // La proposta resta: ricaricati i contenuti fino a quel punto, «Continua da qui» funziona di nuovo
-    await keepResume(tab, resumeFrom, reachBefore, captureGroup);
+    await keepResume(tab, resumeFrom, reachBefore, captureGroup, sizeBefore);
     throw new Error('errorResumeShorter'); // chiave: la traduce l'editor
+  }
+  // La finestra non ha più la misura di quando ci si era fermati: alla stessa altezza c'è un altro testo (Brace, 29/12/2026).
+  // Conta la larghezza; l'altezza solo se con lei è cambiata la lunghezza della pagina
+  if (resumeFrom !== null && page && sizeBefore && (page.view.w !== sizeBefore.w || (page.view.h !== sizeBefore.h && page.reach !== reachBefore))) {
+    await runInPage(tab, pageRestore).catch(() => {});
+    await chrome.scripting.removeCSS({ target, css: CAPTURE_CSS }).catch(() => {});
+    await keepResume(tab, resumeFrom, reachBefore, captureGroup, sizeBefore);
+    throw new Error('errorResumeWindow'); // chiave: la traduce l'editor
   }
 
   let shots = [];
   const parts = []; // tappe già messe nel documento (vedi savePart)
   // Una ripresa comincia esattamente dove si era fermata la cattura precedente, e va tutta nel documento
   const resuming = resumeFrom !== null && Boolean(page?.staged);
-  const top = () => (resuming && !parts.length ? page.from : shots[0].y);
+  let begins = resuming ? page.from : null; // dove comincia la parte in corso, se non al suo primo scatto
+  const top = () => begins ?? shots[0].y;
+  // La parte che la ripresa continua si accorcia solo adesso che ce n'è una nuova da mettere dopo
+  const saveStage = async (...args) => {
+    if (seam && !parts.length) await trimPart(seam).catch((error) => console.error(error));
+    const part = await savePart(tab, page, ...args);
+    if (part) await dropOld(1);
+    return part;
+  };
+  // Niente doppioni: le parti del tentativo interrotto escono dalla raccolta, ma solo quando c'è qualcosa al loro posto: una per
+  // ogni parte nuova, e tutte quando la cattura arriva in fondo. Se quella nuova si ferma prima (Esc, si cambia scheda, la
+  // pagina si ricarica) le altre restano. Una parte in cui intanto si è coperto o scritto qualcosa resta sempre (Brace e
+  // Pepe, 29/12/2026). Se ne resta qualcuna, l'editor lo dice (left)
+  let keptOld = 0;
+  const dropOld = async (count = old.length) => {
+    const going = old.splice(0, count);
+    if (!going.length) return;
+    for (const one of (await loadPages()).filter((page) => going.includes(page.id))) {
+      if (await touched(one)) keptOld += 1;
+      else await deletePage(one.id);
+    }
+    new BroadcastChannel('document').postMessage('changed');
+  };
   const started = Date.now();
   // Pagine che il documento aveva già: l'editor lo dice e propone di tenere solo le nuove (non per una ripresa,
   // che continua la stessa cattura)
-  const before = resuming ? 0 : await countPages().catch(() => 0);
+  const before = resuming ? 0 : Math.max(0, await countPages().catch(() => 0) - old.length);
   let stopped = false;
   // La pagina si è ricaricata o ha cambiato indirizzo a metà: Chrome può aver tolto l'accesso (gli scatti
   // vengono rifiutati) oppure no (la pagina è un'altra, tornata in cima): in entrambi i casi ci si ferma
   let pageChanged = false;
+  // La finestra ha cambiato misura (vedi captureFull): si ricomincia, oppure ci si ferma con ciò che c'è
+  let restarting = false;
+  let windowStopped = false;
+  let cancelled = false; // fermata prima ancora della prima foto
   await loadLanguage();
   await startTracking(tab, 'full');
   try {
     if (!page) throw new Error('errorElementGone'); // chiave: la traduce l'editor
-    const count = page.positions.length;
     page.group = captureGroup; // le parti di questa cattura (anche quelle di una ripresa) si riconoscono fra loro
-    for (const [index, y] of page.positions.entries()) {
+    let { positions } = page;
+    let seen = { w: page.view.w, h: page.view.h, dpr: page.dpr, reach: page.reach, resized: 0 }; // la pagina all'ultima foto buona
+    for (let index = 0; index < positions.length; index++) {
+      const y = positions[index];
+      const count = positions.length;
       // Fermata con Esc, dal riquadro o dal menu dell'icona: si tengono gli scatti fatti (almeno il primo)
       if (index > 0 && stopping.has(tab.id)) {
         stopped = true;
@@ -708,17 +815,64 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
         pageChanged = true;
         break;
       }
+      const now = await runInPage(tab, pageMeasure).catch(() => null);
+      if (now && !sameWindow(now, seen)) {
+        // La finestra è cambiata prima o durante questa foto: la foto non vale. Si aspetta che stia ferma, poi si guarda com'è
+        const still = await windowStill(tab);
+        if (stopping.has(tab.id)) {
+          stopped = true;
+          cancelled = !shots.length && !parts.length;
+          break;
+        }
+        if (still && still.w === seen.w && still.dpr === seen.dpr) {
+          const begun = shots.length || parts.length;
+          if (still.h === seen.h) {
+            // È tornata com'era: si rifà solo questa foto
+            seen = { ...seen, resized: still.resized };
+            index -= 1;
+            continue;
+          }
+          if (!page.clip && begun && still.reach === seen.reach) {
+            // Cambiata solo in altezza, con la pagina disposta come prima: si prosegue da dove si era, con il passo nuovo
+            const from = shots.length ? shotEnd(page, shots.at(-1)) - 1 : begins;
+            positions = [...positions.slice(0, index), ...await runInPage(tab, pageNewHeight, [from, page.to])];
+            page.view = { ...page.view, h: still.h };
+            seen = still;
+            index -= 1;
+            continue;
+          }
+        }
+        // Un'area o un elemento scelto e una ripresa non si rifanno da soli: ciò che c'è si tiene, e si dice come fare
+        if (still && !usePicked && resumeFrom === null && restarts < MAX_RESTARTS) {
+          // Lo si dice subito, sulla pagina: vedere l'avanzamento tornare a zero sembrerebbe un guasto (Brace)
+          await runInPage(tab, pageNotice, [t('windowRestarting')]).catch(() => {});
+          await sleep(2500);
+          await runInPage(tab, pageNotice, ['']).catch(() => {});
+          // Esc mentre si legge l'avviso: non si ricomincia, e si tiene ciò che c'è
+          restarting = !stopping.has(tab.id);
+          stopped = !restarting;
+          cancelled = stopped && !shots.length && !parts.length;
+          break;
+        }
+        windowStopped = true;
+        stopped = true;
+        break;
+      }
+      if (now) seen = now;
       if (index === 0) page.dpr = await photoScale(blob, page.view.w, page.dpr);
       // Tappa piena: ciò che è stato catturato fin qui diventa una pagina del documento e lascia la memoria;
-      // la tappa successiva comincia esattamente dove finisce questa
+      // la tappa successiva comincia esattamente dove finisce questa: in uno spazio vuoto fra due righe dell'ultimo
+      // scatto (vedi quietEnd), che quindi serve anche alla tappa dopo
       // Con un riquadro che scorre, nella parte c'è anche ciò che gli sta sopra e sotto (around)
       const around = page.layout === 'page' ? page.view.h - page.clip.h : 0;
       if (page.staged && shots.length && (scrolledTo + seenHeight(page) - top() + around) * page.dpr > MAX_FULL_HEIGHT) {
         if (noAds) page.ads = await adsHidden(tab);
-        parts.push(await savePart(tab, page, shots, scrolledTo, started, top(), !resuming && !parts.length));
-        shots = [];
+        const part = await saveStage(shots, scrolledTo, started, top(), !resuming && !parts.length);
+        parts.push(part);
+        shots = part.end < scrolledTo ? [shots.at(-1)] : [];
+        begins = part.end;
       }
-      shots.push({ blob, y: scrolledTo, words: text?.words, links: text?.links, index, bar });
+      shots.push({ blob, y: scrolledTo, h: page.view.h, words: text?.words, links: text?.links, index, bar });
     }
   } finally {
     setBadge(tab, '');
@@ -730,33 +884,70 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
     await chrome.scripting.removeCSS({ target, css: CAPTURE_CSS }).catch(() => {});
   }
 
+  if (restarting) {
+    old.unshift(...parts.map((part) => part.id)); // vedi dropOld
+    return RESTART;
+  }
+  if (cancelled) {
+    if (resuming) await keepResume(tab, resumeFrom, reachBefore, captureGroup, sizeBefore); // la proposta resta
+    return undefined;
+  }
+  if (windowStopped && !shots.length && !parts.length) {
+    if (!resuming) throw new Error('errorWindowSize'); // chiavi: le traduce l'editor
+    await keepResume(tab, resumeFrom, reachBefore, captureGroup, sizeBefore);
+    throw new Error('errorResumeWindow');
+  }
+
   // Fermata a metà (o al limite di sicurezza): l'editor potrà proporre di continuare da dove finisce
   const last = shots.at(-1);
+  const size = { w: page.view.w, h: page.view.h };
   let resume = page.staged && last && (stopped || page.truncated || pageChanged)
-    ? { tabId: tab.id, url: tab.url, from: Math.round(last.y + seenHeight(page)), reach: page.reach }
+    ? { tabId: tab.id, url: tab.url, from: Math.round(shotEnd(page, last)), reach: page.reach, group: captureGroup,
+      // Se questa parte non è ancora nella raccolta, ci va quando si continua (vedi resumeCapture in editor.js)
+      span: { from: top(), to: Math.round(shotEnd(page, last)), rows: contentRows(page, shotEnd(page, last) - top(), true) } }
     : undefined;
   // L'editor può non avere più l'accesso per far ripartire la cattura: lo farà il menu dell'icona, al prossimo
   // clic, che lo ridà sempre
   if (pageChanged && resume) {
-    await keepResume(tab, resume.from, resume.reach, captureGroup);
+    await keepResume(tab, resume.from, resume.reach, captureGroup, size, true);
     resume = undefined;
   }
   // Anche quando l'editor la propone, la ripresa resta nel menu dell'icona: chi chiude l'avviso per rivedere le
   // parti può riprendere da lì (o scegliere «Non continuare»)
-  if (resume) await keepResume(tab, resume.from, resume.reach, captureGroup);
-  const lostNote = pageChanged && (page.staged ? 'noteAccessLostResume' : 'noteAccessLost');
+  if (resume) await keepResume(tab, resume.from, resume.reach, captureGroup, size);
+  const lostNote = (pageChanged && (page.staged ? 'noteAccessLostResume' : 'noteAccessLost'))
+    || (windowStopped && (resume ? 'noteWindowStopped' : 'noteWindowRedo'));
+  const againNote = restarts ? 'noteWindowRestarted' : undefined;
+  const whole = !stopped && !pageChanged;
 
   if (parts.length || resuming) {
     // Cattura a tappe: anche l'ultima va nel documento; l'editor si apre sulla prima, che vi si aggiorna al suo posto.
     // Se la pagina finiva proprio dove finiva la tappa precedente, l'ultima è vuota e non si aggiunge: nel PDF
     // sarebbe una pagina con il solo timbro.
-    const lastPart = await savePart(tab, page, shots, null, started, top(), !resuming && !parts.length, parts.length > 0);
+    const lastPart = await saveStage(shots, null, started, top(), !resuming && !parts.length, parts.length > 0);
     if (lastPart) parts.push(lastPart);
     // Una pubblicità comparsa scorrendo, dopo che le prime parti erano già nella raccolta: il timbro di tutte le parti
     // deve dirlo, la cattura è una sola
     if (page.ads) await markPartsAds(parts.map((part) => part.id), page.ads);
+    if (whole) await dropOld();
+    const news = {
+      long: { parts: parts.length, resumed: resuming, before: before && before + keptOld + old.length, ids: parts.map((part) => part.id) },
+      resume,
+      note: lostNote || (stopped ? 'noteStopped' : page.truncated ? 'noteTruncated' : againNote),
+      left: keptOld + old.length || undefined,
+      ads: page.ads || undefined,
+    };
+    // Una ripresa torna nella scheda dell'editor che ha già aperta questa cattura (Radu, 28/12/2026)
+    const back = resuming && !batch ? await backToEditor(captureGroup, home, news).catch(() => null) : null;
     new BroadcastChannel('document').postMessage('changed'); // le schede dell'editor già aperte aggiornano il pannello
     if (batch) return { parts: parts.length, stopped: stopped || pageChanged };
+    if (back !== null) {
+      const shown = await chrome.tabs.update(back, { active: true }).catch(() => null);
+      if (shown) {
+        await chrome.windows.update(shown.windowId, { focused: true }).catch(() => {});
+        return;
+      }
+    }
     const [first] = parts;
     await openEditor(tab, {
       mode: 'full',
@@ -765,18 +956,16 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
       text: { scale: 1, words: first.words, links: first.links },
       docPage: first.id,
       captured: started,
-      long: { parts: parts.length, resumed: resuming, before, ids: parts.map((part) => part.id) },
-      resume,
-      note: lostNote || (stopped ? 'noteStopped' : page.truncated ? 'noteTruncated' : undefined),
-      ads: page.ads || undefined,
+      ...news,
     });
     return;
   }
 
+  if (whole) await dropOld();
   const arranged = arrange(page, shots);
   // Fermata a metà: l'area dell'elemento scelto non va oltre ciò che è stato catturato
   if (stopped && arranged.rect) {
-    const height = arranged.size ? arranged.size.h : shots.at(-1).y - shots[0].y + page.view.h;
+    const height = arranged.size ? arranged.size.h : shotEnd(page, last) - shots[0].y;
     arranged.rect.h = Math.max(1, Math.min(arranged.rect.h, height - arranged.rect.y));
   }
   if (batch) {
@@ -792,7 +981,8 @@ async function captureFull(tab, usePicked = false, resumeFrom = null, reachBefor
     dpr: page.dpr,
     resume,
     ...arranged,
-    note: lostNote || (stopped ? 'noteStopped' : page.truncated ? 'noteTruncated' : page.missed ? 'notePanelsOff' : undefined),
+    note: lostNote || (stopped ? 'noteStopped' : page.truncated ? 'noteTruncated' : page.missed ? 'notePanelsOff' : againNote),
+    left: keptOld + old.length || undefined,
     ads: page.ads || undefined,
   });
 }
@@ -817,13 +1007,19 @@ const stillPrepared = (tab) => runInPage(tab, () => Boolean(window.__picantexCap
 // Una ripresa in sospeso per la scheda: il menu dell'icona la propone («Continua da qui») finché la scheda mostra
 // la stessa pagina. Sta in chrome.storage.session: sparisce con la sessione di Chrome.
 const resumeKey = (tabId) => `resume:${tabId}`;
-function keepResume(tab, from, reach, group) {
-  return chrome.storage.session.set({ [resumeKey(tab.id)]: { url: tab.url, from, reach, group } }).catch(() => {});
+// La propone anche la raccolta, con una striscia (vedi drawPending in document.js). lost: Chrome ha tolto l'accesso alla
+// pagina, si riprende solo dal menu dell'icona
+// size: la misura della finestra, che per riprendere dev'essere la stessa
+function keepResume(tab, from, reach, group, size, lost = false) {
+  return chrome.storage.session.set({ [resumeKey(tab.id)]: { url: tab.url, title: tab.title || '', from, reach, group, size, lost, at: Date.now(), incognito: INCOGNITO } }).catch(() => {});
 }
 function dropResume(tabId) {
   return chrome.storage.session.remove(resumeKey(tabId)).catch(() => {});
 }
-chrome.tabs.onRemoved.addListener((tabId) => dropResume(tabId));
+chrome.tabs.onRemoved.addListener((tabId) => {
+  dropResume(tabId);
+  chrome.storage.session.remove(findKey(tabId)).catch(() => {}); // ciò che si cercava in quella scheda
+});
 // Cambiato indirizzo: la ripresa non vale più (una pagina ricaricata allo stesso indirizzo invece sì)
 chrome.tabs.onUpdated.addListener(async (tabId, info) => {
   if (!info.url) return;
@@ -834,7 +1030,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info) => {
 
 // "Continua da qui": la scheda deve esserci ancora e mostrare la stessa pagina; la si rimette davanti
 // (la foto si può fare solo della scheda visibile) e si riprende la pagina intera dal punto indicato
-async function resumeCapture({ tabId, url, from, reach }) {
+async function resumeCapture({ tabId, url, from, reach }, home = null) {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (!tab || tab.url !== url || capturing.has(tab.id)) return false;
   // La proposta deve essere ancora quella: già ripresa dall'altra parte (editor o menu), tolta con «Non
@@ -845,12 +1041,110 @@ async function resumeCapture({ tabId, url, from, reach }) {
   await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
   await chrome.tabs.update(tab.id, { active: true });
   await sleep(300);
-  capture('resume', await chrome.tabs.get(tab.id), { from, reach, group: kept.group });
+  capture('resume', await chrome.tabs.get(tab.id), { from, reach, group: kept.group, home, size: kept.size });
   return true;
 }
 
+// Finita una ripresa: la scheda dell'editor che ha aperta una parte di quella cattura, se c'è, riceve l'avviso
+// (vedi «resumed» in document.js). Prima quella da cui la ripresa è partita (home), poi l'ultima guardata. Dà il
+// suo numero, o null: allora si apre una scheda nuova, come per ogni cattura.
+async function backToEditor(group, home, news) {
+  const channel = new BroadcastChannel('resumed');
+  const ask = crypto.randomUUID();
+  const answers = [];
+  try {
+    return await new Promise((resolve) => {
+      let asked = null;
+      const choose = () => {
+        if (asked !== null) return;
+        const best = answers.sort((a, b) => (b.tab === home) - (a.tab === home) || b.seen - a.seen)[0];
+        if (!best) return resolve(null);
+        asked = best.tab;
+        channel.postMessage({ take: ask, tab: asked, news });
+        setTimeout(() => resolve(null), 2000);
+      };
+      channel.onmessage = ({ data }) => {
+        if (data.took === ask) resolve(data.tab);
+        else if (data.here === ask) {
+          answers.push(data);
+          if (data.tab === home) choose();
+        }
+      };
+      channel.postMessage({ ask, group, home });
+      setTimeout(choose, 1000);
+    });
+  } finally {
+    channel.close();
+  }
+}
+
+// Fino a quale riga dell'immagine arriva il contenuto che scorre: sotto può esserci la barra del riquadro
+const contentRows = (page, content, head) => Math.round((content + (page.layout === 'page' && head ? page.clip.y : 0)) * page.dpr);
+
+// Uno spazio vuoto è alto almeno così (pixel CSS): meno, può essere il vuoto dentro una lettera
+const MIN_GAP = 4;
+
+// Dove finisce una parte (Radu, 27/12/2026; prima finiva dove finiva lo scatto, a volte a metà di una riga): nell'ultima
+// metà dell'ultimo scatto, lo spazio vuoto fra due righe più vicino alla fine. Si guarda la parte già composta, con le
+// colonne laterali dove cadono davvero. end: la fine piena; le misure sono pixel CSS.
+async function quietEnd(page, frames, { width, height, end, start, lastY, sides }) {
+  const { dpr } = page;
+  // Le colonne laterali vanno del loro passo: di ognuna, il pezzo dopo il taglio deve essere nell'ultimo scatto
+  const least = Math.max(lastY + 1, start + 1, ...sides.map((side) => start + side.base - page.clip.y + side.last - side.done));
+  const reach = Math.min(seenHeight(page) / 2, end - least);
+  if (reach < MIN_GAP * 2) return end;
+  const from = height - reach;
+  const near = frames.filter((frame) => frame.y + (frame.clip ? frame.clip.h : page.view.h) > from && frame.y < height)
+    .map((frame) => ({ ...frame, y: frame.y - from }));
+  if (!near.length) return end;
+  const canvas = await buildBase({ dpr, frames: near, size: { w: width, h: reach }, fill: page.fill });
+  const row = quietRow(canvas.getContext('2d'), canvas.width, 0, canvas.height, Math.round(MIN_GAP * dpr));
+  return Math.min(end, Math.max(Math.ceil(least), Math.round(end - (canvas.height - row) / dpr)));
+}
+
+// Ha dei segni o un ritaglio. Una copertura messa e poi annullata lascia un elenco vuoto: non conta
+async function touched(part) {
+  const kept = await loadMarks(part.id);
+  return Boolean(kept && (kept.objects.length || kept.crop.x || kept.crop.y || kept.crop.w !== part.width || kept.crop.h !== part.height));
+}
+
+// «Continua da qui»: la parte da continuare può finire a metà di una riga. Trova dove tagliarla, senza ancora toccarla:
+// chi si ferma e non continua non perde niente. Se intanto è stata modificata, resta com'è. null se non c'è da tagliare.
+async function seamBefore(group, end) {
+  const part = (await loadPages()).find((one) => one.group === group && one.span?.to === end && !one.span.edited && one.blob);
+  if (!part || await touched(part)) return null; // con dei segni o un ritaglio resta com'è
+  const { unit } = part;
+  const bitmap = await createImageBitmap(part.blob);
+  const rows = Math.min(part.span.rows, bitmap.height);
+  const reach = Math.floor(Math.min(400 * unit, rows / 2));
+  const canvas = new OffscreenCanvas(bitmap.width, Math.max(1, reach));
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bitmap, 0, reach - rows);
+  bitmap.close();
+  if (reach < MIN_GAP * unit * 2) return null;
+  const cut = quietRow(ctx, canvas.width, 0, reach, Math.round(MIN_GAP * unit));
+  const to = Math.round(end - (reach - cut) / unit);
+  if (to >= end || to <= part.span.from) return null;
+  return { id: part.id, end, to, rows: rows - Math.round((end - to) * unit) };
+}
+
+async function trimPart({ id, end, to, rows }) {
+  const part = (await loadPages()).find((one) => one.id === id);
+  if (!part || part.span?.to !== end || part.span.edited || await touched(part)) return;
+  const bitmap = await createImageBitmap(part.blob);
+  const canvas = new OffscreenCanvas(bitmap.width, rows);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const stays = (one) => one.y + one.h / 2 < rows;
+  await savePlainPage({
+    ...part, blob: await canvas.convertToBlob({ type: 'image/png' }), thumb: await partThumbnail(canvas), height: rows,
+    words: (part.words || []).filter(stays), links: (part.links || []).filter(stays), span: { ...part.span, to, rows, trimmed: true },
+  });
+}
+
 // Una tappa di una cattura lunga diventa una pagina del documento, con il suo testo cercabile.
-// end: dove comincia la tappa successiva (pixel CSS dall'inizio del contenuto che scorre); null per l'ultima.
+// end: fin dove arrivano gli scatti (pixel CSS dall'inizio del contenuto che scorre); la parte finisce lì o poco prima
+// (vedi quietEnd), e il punto preciso, da cui comincia la tappa successiva, torna in end; null per l'ultima.
 // top: dove comincia questa tappa; in una ripresa vicino al fondo il browser può fermare lo scorrimento più
 // in alto del punto richiesto, e ciò che sta sopra c'è già nella parte precedente: si taglia.
 // head: è la prima parte di una cattura (non di una ripresa). Quando scorre un riquadro interno, le parti sono
@@ -860,7 +1154,7 @@ async function resumeCapture({ tabId, url, from, reach }) {
 async function savePart(tab, page, shots, end, captured, top = shots[0].y, head = true, optional = false) {
   const tail = end === null;
   const { clip, view } = page;
-  const content = (end ?? (shots.length ? shots.at(-1).y + seenHeight(page) : top)) - top;
+  let content = (end ?? (shots.length ? shotEnd(page, shots.at(-1)) : top)) - top;
   if (optional && content < 2) return null;
   const arranged = arrange(page, shots, { start: top, head, tail });
   let width = view.w;
@@ -872,6 +1166,15 @@ async function savePart(tab, page, shots, end, captured, top = shots[0].y, head 
     height = (head ? clip.y : 0) + content + (tail ? view.h - clip.y - clip.h : 0);
   }
   const frames = arranged.frames.map((frame) => ({ ...frame, y: frame.y - offset }));
+  if (!tail) {
+    const quiet = await quietEnd(page, frames, { width, height, end, start: top, lastY: shots.at(-1).y, sides: arranged.sides })
+      .catch(() => end);
+    height -= end - quiet;
+    content -= end - quiet;
+    end = quiet;
+    // Di ogni colonna laterale, fin dove si è vista: la tappa dopo riprende da lì
+    page.sideDone = arranged.sides.map((side) => Math.max(side.done, Math.min(side.end, side.done + clip.y + content - side.base)));
+  }
   const canvas = await buildBase({ dpr: page.dpr, frames, size: { w: width, h: height }, fill: page.fill });
   const scale = page.dpr;
   const words = arranged.text.words
@@ -879,7 +1182,7 @@ async function savePart(tab, page, shots, end, captured, top = shots[0].y, head 
     // Una parola sta nella parte in cui cade il suo centro: è lo stesso criterio con cui pageText la legge
     // (si legge solo se il centro si vede), così sul confine fra due parti non si perde e non si ripete
     .filter((word) => word.y + word.h / 2 >= 0 && word.y + word.h / 2 < height)
-    .map((word) => ({ t: word.t, s: word.s, x: word.x * scale, y: word.y * scale, w: word.w * scale, h: word.h * scale }));
+    .map((word) => ({ t: word.t, s: word.s, ...(word.head && { head: 1 }), x: word.x * scale, y: word.y * scale, w: word.w * scale, h: word.h * scale }));
   // I link come le parole: quelli il cui centro cade in questa parte
   const links = (arranged.text.links || [])
     .map((link) => ({ ...link, y: link.y - offset }))
@@ -890,14 +1193,37 @@ async function savePart(tab, page, shots, end, captured, top = shots[0].y, head 
   await savePage({
     id, order: Date.now(), created: Date.now(), captured, blob, thumb: await partThumbnail(canvas),
     width: canvas.width, height: canvas.height, unit: scale, title: tab.title || '', url: tab.url || '', words, links,
+    // Il tratto della pagina che contiene, e la riga dell'immagine in cui finisce (vedi seamBefore, e follows in document.js)
+    span: { from: top, to: tail ? Math.round(top + content) : end, rows: contentRows(page, content, head) },
     group: page.group, // la cattura a cui appartiene: nella raccolta e in «Salva» le parti sono «Tutta la cattura»
     ads: page.ads || undefined, // «Senza pubblicità»: quante ne sono state nascoste (il timbro lo dice, vedi verify.js)
   });
-  return { id, blob, words, links };
+  return { id, blob, words, links, end };
 }
 
 // Altezza di ciò che si vede a ogni scatto: la finestra, oppure il riquadro che scorre
 const seenHeight = (page) => (page.clip ? page.clip.h : page.view.h);
+// Fin dove arriva uno scatto: la finestra può essere cambiata in altezza dopo di lui
+const shotEnd = (page, shot) => shot.y + (page.clip ? page.clip.h : shot.h);
+
+// La finestra è quella dell'ultima foto buona, e in mezzo non è mai cambiata
+const sameWindow = (a, b) => a.w === b.w && a.h === b.h && a.dpr === b.dpr && a.resized === b.resized;
+
+// Aspetta che la finestra stia ferma: trascinandone il bordo cambia decine di volte al secondo. Dà le misure, o null se la
+// pagina non c'è più; smette se si ferma la cattura.
+async function windowStill(tab) {
+  let last = null;
+  let since = 0;
+  while (!stopping.has(tab.id)) {
+    const now = await runInPage(tab, pageMeasure).catch(() => null);
+    if (!now) return null;
+    if (!last || !sameWindow(now, last)) since = Date.now();
+    else if (Date.now() - since >= STILL_MS) return now;
+    last = now;
+    await sleep(200);
+  }
+  return last;
+}
 
 // Miniatura per il pannello del documento, come quelle che fa l'editor (vedi document.js)
 async function partThumbnail(canvas) {
@@ -926,8 +1252,11 @@ function arrange(page, shots, { start = shots[0].y, head = true, tail = true } =
   // Pezzi dell'immagine: ognuno è uno scatto (o una sua parte) con la posizione in cui va messo
   let pieces;
   let extra = {};
+  const sides = []; // per ogni colonna laterale, che cosa ne contiene questa parte (vedi savePart)
   if (!clip) {
     pieces = shots.map((shot) => ({ shot, y: shot.y - start }));
+    // La finestra è cambiata in altezza a metà: le foto non sono tutte alte uguali (vedi buildBase)
+    if (shots.some((shot) => shot.h !== last.h)) extra = { size: { w: view.w, h: scrolled + last.h } };
   } else if (page.layout === 'panel') {
     // Solo il contenuto del riquadro
     pieces = shots.map((shot) => ({ shot, y: shot.y - start, clip }));
@@ -954,24 +1283,28 @@ function arrange(page, shots, { start = shots[0].y, head = true, tail = true } =
     // Le colonne laterali che scorrono: ogni scatto le mostra spostate dello stesso tratto del riquadro,
     // finché arrivano in fondo; di ogni scatto si prende solo la parte nuova. Poi, se c'era, il pezzo fermo
     // che stava sotto la colonna.
-    const firstIndex = shots[0].index ?? 0;
-    for (const { clip: side, max, under, step } of page.sides || []) {
+    // done: quanto della colonna sta già nelle tappe prima; base: da dove comincia in questa.
+    for (const [i, { clip: side, max, under, step }] of (page.sides || []).entries()) {
       const at = (shot) => Math.min((shot.index ?? 0) * step, max);
-      // In una tappa successiva la colonna può essere già finita in quelle prima: non va ripetuta
-      if (!head && firstIndex * step >= max) continue;
-      let covered = head ? side.y + side.h : -Infinity;
+      const done = head ? 0 : page.sideDone?.[i] ?? 0;
+      const base = head ? side.y : Math.max(side.y, clip.y);
+      const whole = max + side.h;
+      const place = (offset) => base + offset - done;
+      let covered = head ? side.h : done;
       for (const shot of shots) {
-        const top = side.y + at(shot) - Math.min(firstIndex * step, max);
-        const bottom = top + side.h;
+        const bottom = at(shot) + side.h;
         if (bottom <= covered) continue;
-        const from = Math.max(top, covered);
-        pieces.push({ shot, x: side.x, y: from, clip: { x: side.x, y: side.y + (from - top), w: side.w, h: bottom - from } });
+        const from = Math.max(at(shot), covered);
+        pieces.push({ shot, x: side.x, y: place(from), clip: { x: side.x, y: side.y + (from - at(shot)), w: side.w, h: bottom - from } });
         covered = bottom;
       }
-      if (under && covered > -Infinity && at(last) >= max) {
+      let end = Math.max(covered, done);
+      if (under && at(last) >= max && done < whole + under.h) {
         // Dal primo scatto: nell'ultimo ci sono le barre fisse in basso (un banner dei cookie), che non gli appartengono
-        pieces.push({ shot: head ? shots[0] : last, x: under.x, y: covered, clip: under });
+        pieces.push({ shot: head ? shots[0] : last, x: under.x, y: place(whole), clip: under });
+        end = whole + under.h;
       }
+      sides.push({ base, done, end, last: done < end ? Math.min(at(last), end) : done });
     }
     if (strip && tail) {
       pieces.push({ shot: last, x: strip.x, y: below + scrolled, clip: { x: strip.x, y: below, w: strip.w, h: rest } });
@@ -988,6 +1321,7 @@ function arrange(page, shots, { start = shots[0].y, head = true, tail = true } =
     frames: pieces.map(({ shot, ...place }) => ({ blob: shot.blob, ...place })),
     text: { scale: page.dpr, words: arrangeWords(pieces), links: arrangeWords(pieces, 'links') },
     rect,
+    sides,
     ...extra,
   };
 }
@@ -1023,6 +1357,9 @@ function arrangeWords(pieces, field = 'words') {
 // pagine che hanno note, tre pallini piccoli sulle altre pagine del sito. Picantex gli consegna solo
 // l'elenco delle pagine e dei siti e non viene a sapere quali pagine si visitano. Le regole restano
 // salvate in Chrome; si riscrivono quando cambia l'elenco, una volta per volta.
+// Dalla 1.14 è spento di serie (Radu, 30/12/2026): Chrome scrive quell'elenco sul disco e lì resta, anche tolte le note e riaperto
+// Chrome, e Picantex non può cancellarlo. Lo accende chi vuole, in fondo al pannello delle note, che lo dice.
+const marksOn = async () => (await chrome.storage.local.get('iconMarks')).iconMarks === true;
 let noteSitesWritten = Promise.resolve();
 let noteSites = null; // l'elenco scritto per ultimo, per non riscrivere le regole a ogni parola
 function markNoteSites() {
@@ -1044,7 +1381,7 @@ const ruled = (call) => new Promise((resolve, reject) => call(() => {
 async function writeNoteRules() {
   // Ogni nota con una pagina d'origine la segna, anche quelle del pannello: tornando sul sito, l'icona
   // ricorda che ci sono. Una nota ancora vuota no.
-  const notes = (await listNotes()).filter((note) => note.page && note.text.trim());
+  const notes = (await marksOn()) ? (await listNotes()).filter((note) => note.page && note.text.trim()) : [];
   const sites = [...new Set(notes.map((note) => note.site))].sort();
   const pages = [...new Set(notes.map((note) => note.page))].sort();
   if (`${sites}|${pages}` === noteSites) return;
@@ -1117,9 +1454,8 @@ const noteKeys = (all, test = () => true) => Object.keys(all).filter((key) => is
 
 // Un aggiornamento di Picantex svuota anche la memoria. Chrome lo installa quando Picantex è a riposo
 // (pannello e menu chiusi), a qualunque ora: da quando è pronto, le note della versione gratuita hanno
-// una copia sul disco che le segue, e installato l'aggiornamento tornano in memoria e la copia si toglie.
+// una copia nell'archivio che le segue, e installato l'aggiornamento tornano in memoria e la copia si toglie.
 // Quelle in incognito no: per loro sparire è la promessa.
-const CARRIED = 'notesCarried';
 chrome.runtime.onUpdateAvailable.addListener(() => {
   if (!INCOGNITO) chrome.storage.session.set({ updateReady: true }).then(carryNotes, () => {});
 });
@@ -1128,9 +1464,7 @@ function carryNotes() {
   return moveNotes(async () => {
     const held = await chrome.storage.session.get(null);
     if (!held.updateReady) return;
-    const notes = noteKeys(held, (note) => !note.incognito).map((key) => held[key]);
-    if (notes.length) await chrome.storage.local.set({ [CARRIED]: notes });
-    else await chrome.storage.local.remove(CARRIED);
+    await saveCarried(noteKeys(held, (note) => !note.incognito).map((key) => held[key]));
   });
 }
 const isOlder = (version, than) => {
@@ -1148,10 +1482,14 @@ chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
   // La 1.13.2 corregge un difetto che riguarda i file già salvati: lo si dice a chiunque arrivi da una versione prima,
   // anche se salta alla 1.14 (Radu, 29/12/2026). Chi installa da zero non passa di qui
   if (previousVersion && isOlder(previousVersion, '1.13.2')) chrome.storage.local.set({ newsFix: true }).catch(() => {});
+  // Il segno sull'icona si spegne: a chi ha delle note lo dice il pannello (vedi follow.js)
+  if (previousVersion && isOlder(previousVersion, '1.14')) chrome.storage.local.set({ marksNews: true }).then(markNoteSites).catch(() => {});
   moveNotes(async () => {
-    const { [CARRIED]: notes = [] } = await chrome.storage.local.get(CARRIED);
+    const { [CARRIED]: earlier = [] } = await chrome.storage.local.get(CARRIED); // da una versione prima della 1.14
+    const notes = [...earlier, ...await loadCarried().catch(() => [])];
     if (notes.length) await chrome.storage.session.set(Object.fromEntries(notes.map((note) => [NOTE_PREFIX + note.id, note])));
     await chrome.storage.local.remove([CARRIED, 'notesExportedAt']);
+    await saveCarried([]);
   });
 });
 
@@ -1163,6 +1501,7 @@ chrome.runtime.onStartup.addListener(() => !INCOGNITO && moveNotes(async () => {
   await chrome.storage.local.remove([CARRIED, 'notesExportedAt']);
   await chrome.storage.session.remove(noteKeys(await chrome.storage.session.get(null)));
   if (!(await noteMemory())) await chrome.storage.local.remove(noteKeys(await chrome.storage.local.get(null)));
+  await saveCarried([]);
 }));
 
 // Cambiando fascia le note cambiano posto: con la fascia Dossier restano (sul disco), senza stanno in
@@ -1214,6 +1553,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.iconMarks) markNoteSites();
   if (!notesChanged(changes)) return;
   markNoteSites();
   if (area === 'session') carryNotes();
@@ -1646,8 +1986,12 @@ function pagePrepare(maxHeight, maxTotal, usePicked, panels, resumeFrom = null) 
     return version;
   };
   window.__picantexCapture?.watcher?.disconnect();
+  if (window.__picantexCapture?.onResize) window.removeEventListener('resize', window.__picantexCapture.onResize);
+  // Quante volte la finestra è cambiata: anche una che torna com'era fra un controllo e l'altro (vedi pageMeasure)
+  const onResize = (e) => { if (e.isTrusted) window.__picantexCapture.resized += 1; };
+  window.addEventListener('resize', onResize);
   window.__picantexCapture = {
-    ...saved, watcher, pageVersion, floating: null, separators: null, scroller, clip, port, overrides, only: Boolean(picked) && !whole,
+    ...saved, onResize, resized: 0, watcher, pageVersion, floating: null, separators: null, scroller, clip, port, overrides, only: Boolean(picked) && !whole,
     // Per ogni colonna, gli elementi posizionati che stanno in cima (un pulsante «chiudi l'indice»): se negli scatti
     // successivi sono ancora lì invece di scorrere via, restano fermi in modo loro e vanno tenuti solo nel primo
     // (dentro la colonna o appoggiati sopra di lei, come su Stripe)
@@ -1663,11 +2007,53 @@ function pagePrepare(maxHeight, maxTotal, usePicked, panels, resumeFrom = null) 
     }),
   };
   return {
-    dpr, positions, clip, layout, rect, strip, missed, staged, from, reach, sides: columns,
+    dpr, positions, clip, layout, rect, strip, missed, staged, from, to: from + total, reach, sides: columns,
     truncated: to - from > total,
     view: { w: vw, h: vh },
     fill: fill || '#ffffff',
   };
+}
+
+// Le misure della pagina adesso (non della finestra: anche lo zoom e il pannello laterale la restringono), per accorgersi che
+// è cambiata rispetto alle foto già fatte. null: non è più la pagina preparata.
+function pageMeasure() {
+  const capture = window.__picantexCapture;
+  if (!capture) return null;
+  const root = document.scrollingElement || document.documentElement;
+  return {
+    w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio,
+    reach: capture.scroller ? 0 : Math.max(root.scrollHeight, window.innerHeight), resized: capture.resized,
+  };
+}
+
+// La finestra è cambiata solo in altezza: le posizioni che restano da fotografare, da from a to (come in pagePrepare)
+function pageNewHeight(from, to) {
+  const size = window.innerHeight;
+  window.__picantexCapture.port = { top: 0, bottom: size };
+  const lastStop = to - size;
+  const positions = [];
+  for (let y = from; y < lastStop; y += Math.max(1, size - 1)) positions.push(y);
+  positions.push(lastStop > from ? lastStop + 1 : Math.max(0, Math.min(from, lastStop + 1)));
+  return positions;
+}
+
+// Un avviso sulla pagina, fra un tentativo e l'altro: mai durante le foto. Senza testo, lo toglie.
+async function pageNotice(text) {
+  document.getElementById('picantex-notice')?.remove();
+  if (text) {
+    const note = document.createElement('div');
+    note.id = 'picantex-notice';
+    note.setAttribute('role', 'status');
+    note.style.all = 'initial';
+    Object.assign(note.style, {
+      display: 'block', position: 'fixed', top: '16px', left: '50%', transform: 'translateX(-50%)', zIndex: '2147483647',
+      boxSizing: 'border-box', width: 'max-content', maxWidth: 'calc(100vw - 32px)', padding: '10px 16px', borderRadius: '8px',
+      background: '#26282c', color: '#fff', font: '500 15px/1.4 system-ui, sans-serif', pointerEvents: 'none',
+    });
+    note.textContent = text;
+    document.documentElement.appendChild(note);
+  }
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 }
 
 // Scorre fino a y e nasconde ciò che starebbe fermo, ripetendosi in ogni scatto: elementi fissi,
@@ -2069,7 +2455,7 @@ function pageText() {
       else if (sep === '' && sameLine && gap > r.height * 0.2) sep = ' ';
     }
     const shown = context.upper ? text.toUpperCase() : context.lower ? text.toLowerCase() : text;
-    words.push({ t: shown, x: round(r.left), y: round(r.top), w: round(r.width), h: round(r.height), s: sep });
+    words.push({ t: shown, x: round(r.left), y: round(r.top), w: round(r.width), h: round(r.height), s: sep, ...(context.head && { head: 1 }) });
     previous = r;
     pending = '';
     local = '';
@@ -2129,7 +2515,8 @@ function pageText() {
 
   // box: l'elemento che fa da contenitore visibile al testo. Chi non ha un'area propria
   // (display: contents, gli <slot>) passa ai figli quello del proprio contenitore.
-  const visit = (el, box) => {
+  // head: dentro un titolo; chi impagina sui fogli non lo lascia solo in fondo (vedi lonelyHeading in pdf.js)
+  const visit = (el, box, head = false) => {
     const tag = el.localName;
     if (SKIPPED.has(tag)) return;
     if (farAway(el)) return waiting.push(el);
@@ -2144,6 +2531,7 @@ function pageText() {
       lower: style.textTransform === 'lowercase',
       // Un elemento che non risponde al mouse non si può sapere se è coperto: lo si dà per visibile
       loose: style.pointerEvents === 'none',
+      head: head || /^h[1-6]$/.test(tag) || el.getAttribute('role') === 'heading',
     };
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return readControl(el, context);
 
@@ -2153,7 +2541,7 @@ function pageText() {
     const assigned = tag === 'slot' ? el.assignedNodes({ flatten: true }) : [];
     for (const child of el.shadowRoot ? el.shadowRoot.childNodes : assigned.length ? assigned : el.childNodes) {
       if (child.nodeType === Node.TEXT_NODE) readText(child, context);
-      else if (child.nodeType === Node.ELEMENT_NODE) visit(child, context.box);
+      else if (child.nodeType === Node.ELEMENT_NODE) visit(child, context.box, context.head);
     }
     bump(edge);
   };
@@ -2306,6 +2694,7 @@ function pageRestore() {
   const saved = window.__picantexCapture;
   if (saved) {
     saved.watcher?.disconnect();
+    window.removeEventListener('resize', saved.onResize);
     // Dall'ultima alla prima: una proprietà cambiata due volte (la colonna fissa srotolata, vedi pagePrepare) torna
     // al valore che aveva prima della cattura, non a quello intermedio
     for (const [name, value, priority, el = saved.scroller] of [...(saved.overrides || [])].reverse()) {

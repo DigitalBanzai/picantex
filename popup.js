@@ -287,7 +287,8 @@ if (newsFix) {
   document.querySelector('#news-title').textContent = t('newsTitle', release);
   document.querySelector('#news').hidden = false;
 }
-const closeNews = () => chrome.storage.local.remove(['news', 'newsFix']);
+// Chiusa la correzione, le novità si vedono la volta dopo che si apre il menu: due avvisi insieme non si leggono
+const closeNews = () => chrome.storage.local.remove(newsFix ? 'newsFix' : 'news');
 document.querySelector('#news-close').addEventListener('click', async () => {
   await closeNews();
   document.querySelector('#news').hidden = true;
@@ -295,7 +296,7 @@ document.querySelector('#news-close').addEventListener('click', async () => {
 document.querySelector('#news-all').addEventListener('click', async () => {
   const code = (document.documentElement.lang || 'en').slice(0, 2);
   const folder = ['it', 'es', 'de', 'fr'].includes(code) ? `${code}/` : '';
-  await closeNews();
+  await chrome.storage.local.remove(['news', 'newsFix']); // la pagina del sito le ha tutte e due
   await chrome.tabs.create({ url: `https://picantex.app/${folder}news.html` });
   window.close();
 });

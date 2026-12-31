@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title data-i18n="ghostTitle">Picantex</title>
+  <link rel="stylesheet" href="ghost.css">
+</head>
+<body>
+  <!-- Fantasma (Radu, 30/12/2026): lavorare in incognito, o cancellare tutto da Picantex. Dice che cosa fa, perché e che cosa non può
+       fare (vedi ghost.js) -->
+  <header id="bar">
+    <svg viewBox="0 0 24 24"><path d="M5 20.5V11a7 7 0 0 1 14 0v9.5l-2.4-2-2.3 2-2.3-2-2.3 2-2.3-2z"/><circle cx="9.6" cy="11" r="1.2"/><circle cx="14.4" cy="11" r="1.2"/></svg>
+    <h1 data-i18n="ghostTitle"></h1>
+  </header>
+
+  <main>
+    <!-- Mentre si cancella, e com'è andata -->
+    <section id="outcome" aria-live="polite" hidden></section>
+
+    <div id="choose">
+      <!-- Il «?» sta accanto alla prima volta che si nomina il browser: dice in quali è provato (Radu, 30/12) -->
+      <p class="lead" id="why"><button class="hint" data-hint="hintBrowsers" data-section="browsers" data-i18n-title="helpWhat">?</button></p>
+      <div class="cards">
+        <section class="card" id="work">
+          <h2 data-i18n="ghostWork"></h2>
+          <p class="when" data-i18n="ghostWorkWhen"></p>
+          <div>
+            <!-- I pulsanti in alto: sui portatili, in fondo alla spiegazione restavano sotto il bordo della finestra (trovato da Radu, 31/12) -->
+            <!-- Finché Chrome non lo permette -->
+            <div id="allow" hidden>
+              <b data-i18n="ghostAllow"></b>
+              <ol>
+                <li data-i18n="ghostAllowBefore"></li>
+                <li data-i18n="ghostAllowSwitch"></li>
+                <li data-i18n="ghostAllowAgain"></li>
+              </ol>
+              <button class="btn accent" id="allow-open" data-i18n="ghostAllowOpen"></button>
+            </div>
+            <button class="btn accent" id="work-open" data-i18n="ghostWorkOpen" hidden></button>
+            <p class="warning" id="work-refused" data-i18n="ghostWorkRefused" role="status" hidden></p>
+            <p data-i18n="ghostWorkWhat"></p>
+            <ul>
+              <li data-i18n="ghostWorkSave"></li>
+              <li data-i18n="ghostWorkApart"></li>
+              <li data-i18n="ghostWorkBefore"></li>
+              <li data-i18n="ghostWorkNotes"></li>
+              <li data-i18n="ghostWorkNet"></li>
+            </ul>
+          </div>
+        </section>
+        <!-- Aperta da una finestra in incognito -->
+        <section class="card" id="inside" hidden>
+          <h2 data-i18n="ghostInside"></h2>
+          <p data-i18n="ghostInsideWhat"></p>
+          <ul>
+            <li data-i18n="ghostWorkBefore"></li>
+            <li data-i18n="ghostWorkNotes"></li>
+            <li data-i18n="ghostWorkNet"></li>
+          </ul>
+        </section>
+
+        <section class="card" id="wipe">
+          <h2 data-i18n="ghostWipe"></h2>
+          <p class="when" data-i18n="ghostWipeWhen"></p>
+          <div>
+            <button class="btn danger" id="wipe-ask" data-i18n="ghostWipeButton"></button>
+            <p class="warning" id="wipe-warning"></p>
+            <p id="wipe-what"></p>
+            <p id="wipe-keeps" data-i18n="ghostWipeKeeps"></p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <section id="limits">
+      <h2 data-i18n="ghostLimits"></h2>
+      <p class="lead" data-i18n="ghostLimitsLead"></p>
+      <dl>
+        <div><dt data-i18n="ghostHistory"></dt><dd><span data-i18n="ghostHistoryText"></span><button class="btn" id="open-history" data-i18n="ghostHistoryOpen"></button></dd></div>
+        <div><dt data-i18n="ghostAccount"></dt><dd><span data-i18n="ghostAccountText"></span><button class="btn" id="open-account" data-i18n="ghostAccountOpen"></button></dd></div>
+        <div><dt data-i18n="ghostFiles"></dt><dd><span data-i18n="ghostFilesText"></span><button class="btn" id="open-folder" data-i18n="ghostFilesOpen"></button></dd></div>
+        <div><dt data-i18n="ghostClip"></dt><dd data-i18n="ghostClipText"></dd></div>
+        <div><dt data-i18n="ghostSites"></dt><dd><span data-i18n="ghostSitesText"></span><p class="advice"><b data-i18n="ghostNext"></b> <span data-i18n="ghostSitesNext"></span></p></dd></div>
+        <div><dt data-i18n="ghostSystem"></dt><dd><span data-i18n="ghostSystemText"></span><p class="advice"><b data-i18n="ghostYours"></b> <span data-i18n="ghostSystemYours"></span></p></dd></div>
+      </dl>
+    </section>
+  </main>
+
+  <dialog id="ask">
+    <h2 data-i18n="ghostAsk"></h2>
+    <p class="warning" id="ask-warning"></p>
+    <p id="ask-now"></p>
+    <div class="buttons">
+      <button class="btn accent" id="ask-no" data-i18n="docClearNo" autofocus></button>
+      <button class="btn danger" id="ask-yes" data-i18n="ghostYes"></button>
+    </div>
+  </dialog>
+
+  <script type="module" src="ghost.js"></script>
+</body>
+</html>

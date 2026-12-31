@@ -7,6 +7,7 @@
 // pagine (con la puntina arrivano qui, e «Rimetti sulla pagina» le riattacca) e tiene tutto per sempre.
 // In una finestra in incognito il pannello mostra solo le note prese in incognito, che restano in memoria
 // anche con la fascia Dossier e spariscono chiudendo l'ultima finestra in incognito.
+import './vanish-page.js';
 import { download, timeStamp } from './export.js';
 import { loadLanguage, localizePage, t } from './i18n.js';
 import {
@@ -106,6 +107,10 @@ function card(note) {
     el.append(from);
   }
   const area = element('textarea');
+  area.autocomplete = 'off';
+  // Il correttore e i suggerimenti di alcuni browser (Edge) mandano in rete ciò che si scrive (trovato da Brace e Pepe, 31/12)
+  area.spellcheck = false;
+  area.setAttribute('writingsuggestions', 'false');
   area.value = note.text || '';
   area.placeholder = placeholder(note);
   const message = element('p', 'message');
@@ -218,6 +223,19 @@ function showClear() {
   start();
 }
 showClear();
+
+// Il segno sull'icona dei siti con delle note: spento di serie (vedi marksOn in background.js). A chi aggiorna si dice una volta
+if (!incognito) {
+  const { iconMarks, marksNews } = await chrome.storage.local.get(['iconMarks', 'marksNews']);
+  $('#marks').hidden = false;
+  $('#marks-on').checked = iconMarks === true;
+  $('#marks-on').addEventListener('change', () => chrome.storage.local.set({ iconMarks: $('#marks-on').checked }));
+  $('#marks-news').hidden = !marksNews;
+  $('#marks-news button').addEventListener('click', () => {
+    $('#marks-news').hidden = true;
+    chrome.storage.local.remove('marksNews');
+  });
+}
 
 // Versione gratuita e incognito: le note spariscono chiudendo Chrome (o l'ultima finestra in incognito), e
 // Chrome non avvisa le estensioni quando si chiude. Il promemoria sta in cima, ben visibile: quante note

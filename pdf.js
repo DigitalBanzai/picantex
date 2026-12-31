@@ -91,7 +91,8 @@ function splitInBands(width, height) {
 
 // Riga in cui tagliare tra un foglio e il successivo: tra le righe [from, to) la più "vuota", cioè
 // con meno cambi di colore da un pixel all'altro. Così il taglio cade tra due righe di testo.
-function quietRow(ctx, width, from, to) {
+// gap: quante righe vuote di seguito servono almeno; se non ci sono, vale la serie più vicina alla fine.
+export function quietRow(ctx, width, from, to, gap = 1) {
   const data = ctx.getImageData(0, from, width, to - from).data;
   const changes = new Uint32Array(to - from);
   let least = Infinity;
@@ -105,37 +106,163 @@ function quietRow(ctx, width, from, to) {
   }
   // Delle righe più vuote si prende l'ultima serie, la più vicina alla fine del foglio, e la si taglia a metà
   const quiet = (row) => changes[row] <= least + 2;
-  let last = changes.length - 1;
-  while (!quiet(last)) last--;
-  let first = last;
-  while (first > 0 && quiet(first - 1)) first--;
+  const runBefore = (row) => {
+    let last = row;
+    while (last >= 0 && !quiet(last)) last--;
+    let first = last;
+    while (first > 0 && quiet(first - 1)) first--;
+    return [first, last];
+  };
+  const nearest = runBefore(changes.length - 1);
+  let [first, last] = nearest;
+  while (last >= 0 && last - first + 1 < gap) [first, last] = runBefore(first - 1);
+  if (last < 0) [first, last] = nearest;
   return from + Math.ceil((first + last) / 2);
+}
+
+// Fra due fogli il taglio lascia almeno quest'aria sopra e sotto, se c'è (pixel CSS)
+const CUT_GAP = 4;
+// Parte alta e bassa del riquadro di una parola che è solo spazio: con le righe fitte i riquadri si toccano
+const WORD_TOP = 0.12;
+const WORD_BOTTOM = 0.95;
+
+// Dove finisce un foglio (Radu, 28/12/2026; prima bastava una riga vuota, e a volte il taglio era a filo delle lettere): fra
+// le righe (from, to], lo spazio vuoto più vicino alla fine che lasci aria sopra e sotto. words: le parole dell'immagine,
+// di cui si conosce il posto; il taglio non ne attraversa nessuna, o il meno possibile (colonne con le righe sfalsate).
+// { row, clean }: clean, se il taglio cade in uno spazio abbastanza alto.
+function sheetCut(ctx, width, from, to, gap, words) {
+  // Si guarda anche appena fuori: uno spazio a cavallo del limite va misurato intero
+  const start = Math.max(0, from - gap);
+  const end = Math.min(ctx.canvas.height, to + gap);
+  const count = end - start;
+  const crossed = new Uint16Array(count);
+  const near = [];
+  for (const word of words) {
+    const top = word.y + word.h * WORD_TOP - start;
+    const bottom = word.y + word.h * WORD_BOTTOM - start;
+    if (bottom <= 0 || top >= count || !(bottom > top)) continue;
+    near.push({ top, bottom });
+    for (let row = Math.max(0, Math.floor(top)); row < Math.min(count, bottom); row++) crossed[row]++;
+  }
+  let fewest = Infinity;
+  for (const one of crossed) fewest = Math.min(fewest, one);
+  const { data } = ctx.getImageData(0, start, width, count);
+  const changes = new Uint32Array(count);
+  let least = Infinity;
+  for (let row = 0; row < count; row++) {
+    if (crossed[row] > fewest) continue;
+    let i = row * width * 4;
+    for (let x = 1; x < width; x++, i += 4) {
+      const jump = Math.abs(data[i] - data[i + 4]) + Math.abs(data[i + 1] - data[i + 5]) + Math.abs(data[i + 2] - data[i + 6]);
+      if (jump > 40) changes[row]++;
+    }
+    least = Math.min(least, changes[row]);
+  }
+  const quiet = (row) => crossed[row] === fewest && changes[row] <= least + 2;
+  // Di ogni spazio, la riga con più aria attorno. Dalle parole ne serve di più che dal resto (il bordo di un riquadro)
+  const air = (row, first, last) => {
+    let text = Infinity;
+    for (const { top, bottom } of near) {
+      if (bottom <= row) text = Math.min(text, row - bottom);
+      else if (top >= row) text = Math.min(text, top - row);
+    }
+    return Math.min(text, 3 * Math.min(row - first, last + 1 - row));
+  };
+  let best = null;
+  for (let last = count - 1; last >= 0; last--) {
+    if (!quiet(last)) continue;
+    let first = last;
+    while (first > 0 && quiet(first - 1)) first--;
+    let row = -1;
+    let most = -1;
+    for (let one = Math.max(first, from + 1 - start); one <= Math.min(last + 1, to - start); one++) {
+      const here = air(one, first, last);
+      if (here >= most) [row, most] = [one, here];
+    }
+    if (row >= 0) {
+      const room = Math.min(row - first, last + 1 - row);
+      const clean = last - first + 1 >= gap && room >= Math.min(2, gap / 2);
+      if (clean) return { row: row + start, clean: fewest === 0 };
+      if (!best || room > best.room) best = { row: row + start, room, clean: false };
+    }
+    last = first;
+  }
+  return best || { row: to, clean: false };
+}
+
+// Un titolo rimasto ultimo sul foglio, con il suo testo su quello dopo (Radu, 28/12/2026): la riga in cui comincia, o null.
+// Le parole dei titoli hanno head (vedi pageText in background.js). Si guarda la colonna del titolo: di fianco può
+// esserci altro testo. In un elenco di soli titoli (le notizie di un giornale) ogni titolo sta per sé.
+function lonelyHeading(words, from, cut) {
+  const middle = (word) => word.y + word.h / 2;
+  const beside = (word, box) => word.x < box.right && word.x + word.w > box.left;
+  const above = words.filter((word) => word.y + word.h > from && middle(word) < cut);
+  const heads = above.filter((word) => word.head).sort((a, b) => b.y - a.y);
+  const seen = new Set();
+  for (const head of heads) {
+    if (seen.has(head)) continue;
+    const box = { left: head.x, right: head.x + head.w, top: head.y, bottom: head.y + head.h };
+    // Tutte le righe del titolo, e un titolo attaccato sopra (il titolo di una sezione e quello del suo primo paragrafo)
+    for (const word of heads) {
+      const line = Math.abs(middle(word) - middle(head)) < head.h / 2;
+      if (!line && !(beside(word, box) && box.top - (word.y + word.h) < word.h * 0.8)) continue;
+      box.left = Math.min(box.left, word.x);
+      box.right = Math.max(box.right, word.x + word.w);
+      box.top = Math.min(box.top, word.y);
+      seen.add(word);
+    }
+    if (cut - box.bottom > head.h * 2.5) continue; // sotto c'è altro: un'immagine, uno spazio grande
+    if (above.some((word) => !word.head && middle(word) > middle(head) + head.h / 2 && beside(word, box))) continue;
+    let next = null;
+    for (const word of words) if (middle(word) >= cut && beside(word, box) && (!next || word.y < next.y)) next = word;
+    if (!next || (next.head && next.h > head.h * 0.9)) continue;
+    return box.top;
+  }
+  return null;
 }
 
 // Divide un'immagine nei tratti verticali che vanno ciascuno su un foglio (A4 se non se ne chiede un altro). L'immagine non viene
 // mai ingrandita; se è più larga del foglio la si rimpicciolisce quanto basta, e se è lunga prosegue
 // sui fogli successivi. scale: punti per pixel; slices: [{ top, rows }].
-export function paginate(canvas, pixelsPerPoint, sheet = 'a4') {
+// used: i punti già occupati sull'ultimo foglio dalla parte prima della stessa cattura (vedi follows in document.js): se
+// lì c'è ancora posto, il primo tratto va su quel foglio (joined). Torna indietro quello occupato alla fine.
+// words: le parole dell'immagine, se si conoscono (vedi sheetCut e lonelyHeading).
+export function paginate(canvas, pixelsPerPoint, sheet = 'a4', used = 0, words = []) {
   const paper = sheetOf(sheet) || A4;
   const { width, height } = canvas;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const scale = Math.min(1 / pixelsPerPoint, (paper.width - paper.margin * 2) / width);
   const perSheet = Math.max(1, Math.floor((paper.height - paper.margin * 2) / scale));
   const reach = Math.max(1, Math.floor(perSheet * CUT_REACH));
+  const gap = Math.max(1, Math.round(CUT_GAP * POINTS_PER_CSS_PIXEL * pixelsPerPoint));
   const slices = [];
   let top = 0;
-  while (height - top > perSheet) {
-    const cut = quietRow(ctx, width, top + perSheet - reach, top + perSheet);
+  const left = perSheet - Math.ceil(used / scale);
+  const joined = used > 0 && left > reach;
+  let room = joined ? left : perSheet;
+  while (height - top > room) {
+    const from = top + room - reach;
+    let { row: cut } = sheetCut(ctx, width, from, top + room, gap, words);
+    // Il titolo va sul foglio dopo, con il suo testo, se per farlo non si lascia più bianco di così
+    for (let tries = 0; tries < 3; tries++) {
+      const head = lonelyHeading(words, from, cut);
+      if (head === null || head - gap <= from) break;
+      const before = sheetCut(ctx, width, from, Math.min(cut - 1, Math.ceil(head)), gap, words);
+      if (!before.clean) break;
+      cut = before.row;
+    }
     slices.push({ top, rows: cut - top });
     top = cut;
+    room = perSheet;
   }
   slices.push({ top, rows: height - top });
-  return { scale, slices };
+  if (joined) slices[0].joined = true;
+  return { scale, slices, used: (joined && slices.length === 1 ? used : 0) + (height - top) * scale };
 }
 
 // Fogli su cui va un'immagine: uno solo, grande quanto lei, oppure quanti ne servono del foglio scelto.
 // Ogni foglio: misure in punti e tratti d'immagine { top, rows } con l'angolo in alto a sinistra x, y.
-function layOut(canvas, pixelsPerPoint, sheet) {
+function layOut(canvas, pixelsPerPoint, sheet, before = 0, words = []) {
   const { width, height } = canvas;
   const paper = sheetOf(sheet);
   if (!paper) {
@@ -143,9 +270,9 @@ function layOut(canvas, pixelsPerPoint, sheet) {
     const scale = Math.min(1 / pixelsPerPoint, MAX_PAGE_SIDE / Math.max(width, height));
     return { scale, sheets: [{ width: width * scale, height: height * scale, x: 0, y: 0, top: 0, rows: height }] };
   }
-  const { scale, slices } = paginate(canvas, pixelsPerPoint, sheet);
+  const { scale, slices, used } = paginate(canvas, pixelsPerPoint, sheet, before, words);
   const x = (paper.width - width * scale) / 2;
-  return { scale, sheets: slices.map((slice) => ({ width: paper.width, height: paper.height, x, y: paper.margin, ...slice })) };
+  return { scale, used, sheets: slices.map((slice) => ({ width: paper.width, height: paper.height, x, y: paper.margin, ...slice })) };
 }
 
 // --- Testo invisibile ---
@@ -318,6 +445,22 @@ async function deflate(data) {
   return new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'))).blob();
 }
 
+// Un tratto d'immagine in una tela sua, sotto quello che lo precede sullo stesso foglio (held, se c'è): così il foglio è
+// un'immagine sola, senza giunture. Con le sue parole e i suoi link, all'altezza che hanno nella tela nuova.
+function pieceOf(canvas, { top, rows }, words, links, held = null) {
+  const above = held ? held.rows : 0;
+  const piece = new OffscreenCanvas(canvas.width, above + rows);
+  const ctx = piece.getContext('2d', { willReadFrequently: true });
+  if (held) ctx.drawImage(held.canvas, 0, 0);
+  ctx.drawImage(canvas, 0, top, canvas.width, rows, 0, above, canvas.width, rows);
+  const moved = (one) => ({ ...one, y: one.y - top + above });
+  return {
+    canvas: piece, ctx, top: 0, rows: above + rows,
+    words: [...(held?.words || []), ...words.map(moved)], links: [...(held?.links || []), ...links.map(moved)],
+  };
+}
+
+// follows: l'immagine continua quella prima (due parti della stessa cattura): sui fogli comincia dove quella finisce.
 // images: [{ canvas, pixelsPerPoint, words }], una per pagina del documento. canvas può essere anche una
 // funzione che lo prepara al momento: così le immagini si tengono in memoria una alla volta.
 // pixelsPerPoint: quanti pixel dell'immagine stanno in un punto tipografico.
@@ -357,18 +500,38 @@ export async function imagesToPdf(images, sheet = false, info = null, { light = 
   push('%PDF-1.4\n');
   push(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a])); // segnala che il file è binario
   // Una chiave che i lettori non conoscono e quindi ignorano: solo Picantex sa che cosa farne
+  // Da qui all'inizio del file niente va cambiato: è così che si riconosce un PDF modificabile non toccato da altri (AS_SAVED in editable.js)
   object(1, `<< /Type /Catalog /Pages 2 0 R${editable ? ` /PicantexEditable ${editableObject} 0 R` : ''} >>`);
 
+  let held = null; // l'ultimo foglio di una parte che continua
+  let used = 0;
   for (const [index, source] of images.entries()) {
     onImage?.(index);
     const canvas = typeof source.canvas === 'function' ? await source.canvas() : source.canvas;
     const image = typeof source.words === 'function' ? { ...source, words: await source.words() } : source;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    const { scale, sheets } = layOut(canvas, image.pixelsPerPoint, sheet);
+    const laid = layOut(canvas, image.pixelsPerPoint, sheet, held && image.follows ? used : 0, image.words || []);
+    const { scale } = laid;
+    used = laid.used;
     const drawnWidth = (canvas.width * scale).toFixed(2);
     // Per email: la riduzione chiesta, ma senza scendere sotto il limite di leggibilità di questa immagine
     const shrinkHere = light && shrink < 1
       ? Math.min(1, Math.max(shrink, MIN_EMAIL_DENSITY / (image.pixelsPerPoint * POINTS_PER_CSS_PIXEL))) : 1;
+
+    // Ogni foglio con le parole e i link il cui centro cade nel tratto d'immagine che contiene
+    const within = (list, { top, rows }) => list.filter((one) => one.y + one.h / 2 >= top && one.y + one.h / 2 < top + rows);
+    const sheets = laid.sheets.map((one) => ({
+      ...one, canvas, ctx, words: within(image.words || [], one),
+      links: within(image.links || [], one).filter((link) => asciiUrl(link.url ?? link.href)),
+    }));
+    // L'ultimo foglio di una parte aspetta la parte dopo, che può continuarlo
+    if (held && sheets[0].joined) sheets[0] = { ...sheets[0], ...pieceOf(canvas, sheets[0], sheets[0].words, sheets[0].links, held) };
+    else if (held) sheets.unshift(held);
+    held = null;
+    if (sheet && images[index + 1]?.follows) {
+      const last = sheets.pop();
+      held = { ...last, ...pieceOf(last.canvas, last, last.words, last.links) };
+    }
 
     for (const sheet of sheets) {
       // Ogni fascia viene disegnata al suo posto; l'origine del PDF è in basso a sinistra
@@ -382,11 +545,7 @@ export async function imagesToPdf(images, sheet = false, info = null, { light = 
         const bottom = (sheet.height - sheet.y - (top + rows) * scale).toFixed(3);
         return `q ${drawnWidth} 0 0 ${bandHeight} ${sheet.x.toFixed(3)} ${bottom} cm /Im${index} Do Q\n`;
       }).join('');
-      // Le parole di questo foglio: quelle il cui centro cade nel tratto d'immagine che contiene
-      const words = (image.words || []).filter((word) => {
-        const middle = word.y + word.h / 2;
-        return middle >= sheet.top && middle < sheet.top + sheet.rows;
-      });
+      const { words, links } = sheet;
       if (words.length) {
         content += textLayer(words, (word) => ({
           x: sheet.x + word.x * scale,
@@ -396,11 +555,6 @@ export async function imagesToPdf(images, sheet = false, info = null, { light = 
         }), astral);
       }
       const names = bands.map((band, index) => `/Im${index} ${firstImage + index} 0 R`).join(' ');
-      // I link di questo foglio, come le parole: quelli il cui centro cade nel suo tratto d'immagine
-      const links = (image.links || []).filter((link) => {
-        const middle = link.y + link.h / 2;
-        return middle >= sheet.top && middle < sheet.top + sheet.rows && asciiUrl(link.url ?? link.href);
-      });
       const annotations = links.map(() => next++);
       const annots = annotations.length ? ` /Annots [${annotations.map((n) => `${n} 0 R`).join(' ')}]` : '';
 
@@ -427,7 +581,7 @@ export async function imagesToPdf(images, sheet = false, info = null, { light = 
 
       for (const [index, { top, rows }] of bands.entries()) {
         if (light) {
-          const jpeg = await jpegRows(canvas, sheet.top + top, rows, shrinkHere);
+          const jpeg = await jpegRows(sheet.canvas, sheet.top + top, rows, shrinkHere);
           offsets[firstImage + index] = position;
           push(`${firstImage + index} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${jpeg.width} /Height ${jpeg.height} `
             + `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.blob.size} >>\nstream\n`);
@@ -435,7 +589,7 @@ export async function imagesToPdf(images, sheet = false, info = null, { light = 
           push('\nendstream\nendobj\n');
           continue;
         }
-        const pixels = await compressRows(ctx, canvas.width, sheet.top + top, rows);
+        const pixels = await compressRows(sheet.ctx, canvas.width, sheet.top + top, rows);
         offsets[firstImage + index] = position;
         push(`${firstImage + index} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${rows} `
           + '/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode '

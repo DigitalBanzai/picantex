@@ -42,7 +42,7 @@ export async function packEditable({ base, unit, crop, objects, text, links = []
   const original = new Uint8Array(await png.arrayBuffer());
   const description = encoder.encode(JSON.stringify({
     unit, crop, objects, text, links, width: base.width, height: base.height,
-    meta: { url: meta.url || '', title: meta.title || '', captured: meta.captured, ads: meta.ads },
+    meta: { url: meta.url || '', title: meta.title || '', captured: meta.captured, ads: meta.ads, turned: meta.turned },
   }));
   let data = new Uint8Array(4 + description.length + original.length);
   data.set(uint32(description.length), 0);
@@ -98,13 +98,27 @@ function crc32(bytes) {
 
 // L'ultimo punto del file in cui compare MAGIC, o -1
 function lastMagic(bytes) {
-  outer: for (let at = bytes.length - MAGIC.length; at >= 0; at--) {
-    if (bytes[at] !== MAGIC[0]) continue;
-    for (let i = 1; i < MAGIC.length; i++) if (bytes[at + i] !== MAGIC[i]) continue outer;
+  // lastIndexOf salta da un byte uguale all'altro: su un file di 100 MB un giro byte per byte prende più di un secondo
+  let at = bytes.length - MAGIC.length;
+  outer: while (at >= 0 && (at = bytes.lastIndexOf(MAGIC[0], at)) >= 0) {
+    for (let i = 1; i < MAGIC.length; i++) {
+      if (bytes[at + i] !== MAGIC[i]) {
+        at--;
+        continue outer;
+      }
+    }
     return at;
   }
   return -1;
 }
+
+// Un PDF cambiato da un altro programma dopo che Picantex l'ha salvato (un commento, una firma). Il blocco non ne sa niente, e aprendo
+// quello le aggiunte sparirebbero: vale come un PDF qualsiasi. C'è chi aggiunge in coda, dopo la fine del file di prima, e chi riscrive
+// tutto da capo (trovato da Brace): allora non comincia più come lo scrive Picantex, uguale dalla 1.13 (vedi imagesToPdf in pdf.js).
+// Nei PNG ci pensa la lettera maiuscola del pezzo «ptED» (vedi sopra)
+const AS_SAVED = /^%PDF-1\.4\n%.{4}\n1 0 obj\n<< \/Type \/Catalog \/Pages 2 0 R \/PicantexEditable \d+ 0 R >>\nendobj\n/;
+const changedSince = (bytes, end) => !AS_SAVED.test(new TextDecoder('latin1').decode(bytes.subarray(0, 200)))
+  || (decoder.decode(bytes.subarray(end)).match(/%%EOF/g) || []).length > 1;
 
 // Il blocco di un file modificabile di Picantex: { header, data }, oppure null se il file non ne ha uno
 export async function findEditable(blob) {
@@ -119,6 +133,7 @@ export async function findEditable(blob) {
     const header = JSON.parse(decoder.decode(bytes.subarray(start, start + headLength)));
     const from = start + headLength;
     if (header.format !== 1 || !Number.isInteger(header.length) || from + header.length > bytes.length) return null;
+    if (bytes[0] === 0x25 && changedSince(bytes, from + header.length)) return null; // 0x25: «%PDF»
     return { header, data: bytes.slice(from, from + header.length) };
   } catch {
     return null;

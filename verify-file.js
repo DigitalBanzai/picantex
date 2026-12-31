@@ -1,6 +1,7 @@
 // Verifica di un file: se ne ricalcola l'impronta SHA-256, sul computer, e la si confronta con quella
 // attesa, presa da un file .sha256 (anche con più file elencati) oppure incollata. È solo una comodità:
 // chi non deve fidarsi di Picantex usa gli strumenti del sistema (sha256sum -c, Get-FileHash).
+import './vanish-page.js';
 import { loadLanguage, localizePage, t } from './i18n.js';
 import { sha256 } from './verify.js';
 
